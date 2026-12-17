@@ -1,0 +1,320 @@
+--[[
+    Lang.lua  |  Prismatic Hub: idiomas (English / Spanish)
+    Traduce EN VIVO todos los textos de la ventana. Los textos base estan en ingles; si falta una
+    traduccion, ese texto se queda en ingles. Para anadir texto: M.ES["English text"] = "Texto en espanol".
+
+    Uso:
+        local i18n = Lang.new(screenGui, function() return S.language end, track)
+        i18n.start()   -- vigila la ventana
+        i18n.apply()   -- tras cambiar de idioma
+]]
+local M = {API = 1}
+
+
+M.ES = {
+    -- Dash Profile / Auto Dash / isla
+    ["Auto Dash"] = "Auto Dash", ["Uppercut Dash"] = "Dash tras uppercut", ["Auto Jump"] = "Auto salto",
+    ["When your <b>uppercut</b> animation plays, the dash remote fires by itself after the delay you choose."] = "Cuando suena tu animación de <b>uppercut</b>, el remoto del dash se dispara solo tras el delay que elijas.",
+    ["Dashes for you right after an uppercut."] = "Hace dash por ti justo después de un uppercut.",
+    ["Dash Delay"] = "Delay del dash", ["Wait after the uppercut is detected. 0 = instant."] = "Espera tras detectar el uppercut. 0 = instantáneo.",
+    ["Auto Jump Power"] = "Poder del auto salto", ["How hard the auto jump launches you up. 50 = a normal Roblox jump."] = "Con qué fuerza te lanza hacia arriba el auto salto. 50 = un salto normal de Roblox.",
+    ["Dash Cooldown"] = "Cooldown del dash", ["Wait this long before it can dash again. 0 to 7 s."] = "Espera este tiempo antes de poder volver a hacer dash. De 0 a 7 s.",
+    ["Also jumps right after an uppercut."] = "También salta justo después de un uppercut.", ["Jump Delay"] = "Delay del salto",
+    ["Dash Profile"] = "Perfil de dash",
+    ["Copies a real dash: instant launch, speed decays smoothly, short brake at the end. Peak = Pull Speed (141 in the capture), ends at Pull Duration (0.75 s = full dash). Replaces Deceleration, Smooth, Natural Pull and Magnet Blend while ON."] = "Copia un dash real: arranque instantáneo, la velocidad baja suave y un frenazo corto al final. Pico = Pull Speed (141 en la captura), termina en Pull Duration (0.75 s = dash completo). Reemplaza Deceleration, Smooth, Natural Pull y Magnet Blend mientras está ON.",
+    ["Dash Launch"] = "Arranque del dash", ["Time to reach peak speed. The captured dash took ~40 ms."] = "Tiempo hasta la velocidad pico. El dash capturado tardó ~40 ms.",
+    ["Dash Decay"] = "Caída del dash", ["How fast the speed falls after the peak. Higher = loses speed sooner. Captured dash: 3.06."] = "Qué tan rápido baja la velocidad tras el pico. Más alto = pierde velocidad antes. Dash capturado: 3.06.",
+    ["Dash Start Speed"] = "Velocidad inicial del dash", ["Speed you launch with, as % of the peak. The captured dash already starts at 27-47%. 0 = from standstill."] = "Velocidad con la que arrancas, en % del pico. El dash capturado ya arranca al 27-47%. 0 = desde parado.",
+    ["Dash Peak Hold"] = "Mantener pico del dash", ["How long it stays at peak speed before it starts to fall. Captured dash: ~10 ms."] = "Cuánto se queda en la velocidad pico antes de empezar a bajar. Dash capturado: ~10 ms.",
+    ["Dash Stepped Decay"] = "Caída del dash en escalones", ["Speed falls in small steps, one per game tick, like the real dash (x0.95 every 1/60 s). Off = smooth fall."] = "La velocidad baja en escalones pequeños, uno por tick del juego, como el dash real (x0.95 cada 1/60 s). Apagado = caída suave.",
+    ["Dash Tick Rate"] = "Ticks del dash", ["How many steps per second when Stepped Decay is on. The game uses 60."] = "Cuántos escalones por segundo con la caída en escalones. El juego usa 60.",
+    ["Dash Brake Curve"] = "Curva del freno del dash", ["Shape of the final brake. 1 = straight line, 2 = like the real dash, 3 = long soft tail."] = "Forma del frenazo final. 1 = recta, 2 = como el dash real, 3 = cola larga y suave.",
+    ["Dash Power"] = "Potencia del dash", ["Scales the whole curve. 100% = the peak is exactly Pull Speed."] = "Escala toda la curva. 100% = el pico es exactamente Pull Speed.",
+    ["Captured Dash"] = "Dash capturado", ["Sets every Dash Profile slider to the values measured in the log (141 studs/s peak, 0.75 s)."] = "Pone todos los ajustes de Dash Profile en los valores medidos en el log (pico 141 studs/s, 0.75 s).", ["APPLY"] = "APLICAR",
+    ["Dash Brake"] = "Freno del dash", ["Hard brake right at the end of the pull. 0 = off."] = "Frenazo justo al final del pull. 0 = apagado.",
+    ["Presets"] = "Presets", ["Hold to save"] = "Mantén para guardar", ["Quick toggles"] = "Interruptores rápidos", ["Open panel"] = "Abrir panel",
+    -- Fun (Headless / Korblox + boton Dash Cancel) y boton de abrir la UI
+    ["Fun"] = "Diversión", ["Dash Cancel Button"] = "Botón de cancelar dash",
+    ["Floating button on screen. Tap it to cancel your dash. Drag it to move it."] = "Botón flotante en pantalla. Tócalo para cancelar tu dash. Arrástralo para moverlo.",
+    ["Dash Cancel Mode"] = "Modo de cancelar dash", ["Normal"] = "Normal", ["Velocity 0"] = "Velocidad 0", ["Both"] = "Ambos",
+    ["Normal = stops the pull and kills the dash. Velocity 0 = sets your speed to 0 using the same Zero Velocity Mode as the pull (Horizontal / Vertical / Angular). Both = Normal + Velocity 0."] = "Normal = detiene el pull y mata el dash. Velocidad 0 = pone tu velocidad a 0 con el mismo Zero Velocity Mode del pull (Horizontal / Vertical / Angular). Ambos = Normal + Velocidad 0.",
+    ["Lock Dash Cancel Pos"] = "Fijar posición de cancelar dash", ["Dash Cancel Size"] = "Tamaño de cancelar dash",
+    ["Dash Cancel Roundness"] = "Redondez de cancelar dash", ["Dash Cancel Transparency"] = "Transparencia de cancelar dash",
+    ["Only the button background. The border stays the same."] = "Solo el fondo del botón. El borde no cambia.",
+    ["DASH\nCANCEL"] = "CANCELAR\nDASH",
+    ["Open Button"] = "Botón de abrir", ["Open Button Size"] = "Tamaño del botón de abrir",
+    ["The image button that opens and closes this panel."] = "El botón con imagen que abre y cierra este panel.",
+    ["Lock Open Button Pos"] = "Fijar posición del botón de abrir",
+    -- pestanas
+    ["Main"] = "Principal", ["Visuals"] = "Visuales", ["Settings"] = "Ajustes", ["Appearance"] = "Apariencia",
+    -- secciones
+    ["Control"] = "Control", ["Aiming"] = "Puntería", ["Ping Compensation"] = "Compensación de ping",
+    ["Motion"] = "Movimiento",
+["Platform"] = "Plataforma", ["End of Pull"] = "Final del pull",
+["Tuning"] = "Ajustes finos", ["Detection Window"] = "Ventana de detección",
+    ["Manual Pull"] = "Pull manual", ["Display"] = "Pantalla", ["Avatar (client-side)"] = "Avatar (solo en tu cliente)",
+    ["Fonts"] = "Fuentes", ["Feedback"] = "Sonido", ["Noclip Parts"] = "Partes del noclip", ["Noclip Method"] = "Método de noclip",
+    ["NoCollisionConstraint: you only stop colliding with your target (floor and walls stay solid). CanCollide: the chosen parts go through everything while pulling (the old way)."] = "NoCollisionConstraint: solo dejas de chocar con tu objetivo (el suelo y las paredes siguen sólidos). CanCollide: las partes elegidas atraviesan todo mientras haces pull (la forma antigua).",
+    ["Keybinds"] = "Atajos de teclado", ["Debug"] = "Depuración", ["Language"] = "Idioma",
+    -- Main
+    ["Dash Cancel"] = "Cancelar dash", ["Mode"] = "Modo",
+    ["Magnetic V1"] = "Magnético V1", ["Magnetic V2"] = "Magnético V2", ["Magnetic V3"] = "Magnético V3", ["Magnetic V4"] = "Magnético V4", ["Magnetic V5"] = "Magnético V5", ["Magnetic V6"] = "Magnético V6",
+    ["V1 = AssemblyLinearVelocity each frame (direct). V2 = LinearVelocity (firmer). V3 = VectorForce (a force instead of a fixed velocity: softer on the Humanoid). V4 = SpringConstraint (a spring drags you after an invisible anchor: weight and a little bounce). V5 = LineForce (a magnet-like force along a line: you can drift sideways). V6 = RopeConstraint (a winch reels you in on a rope tied to the target, like a hook)."] = "V1 = AssemblyLinearVelocity en cada frame (directo). V2 = LinearVelocity (más firme). V3 = VectorForce (una fuerza en vez de velocidad fija: pisa menos al Humanoid). V4 = SpringConstraint (un resorte te arrastra tras un ancla invisible: peso y un poco de rebote). V5 = LineForce (fuerza tipo imán a lo largo de una línea: puedes derivar de lado). V6 = RopeConstraint (un cabrestante te iza por una cuerda atada al objetivo, como un gancho).",
+    ["V4 Stiffness"] = "Rigidez V4", ["Magnetic V4 only. How hard the spring pulls. Higher = follows the anchor tightly, lower = loose and lagging."] = "Solo Magnetic V4. Cuánto tira el resorte. Más alto = te pega al ancla, más bajo = flojo y con retraso.",
+    ["V4 Damping"] = "Amortiguación V4", ["Magnetic V4 only. 100% = no bounce. Below that you overshoot a little and settle; above it the spring is slow and heavy."] = "Solo Magnetic V4. 100% = sin rebote. Por debajo te pasas un poco y te asientas; por encima el resorte es lento y pesado.",
+    ["V5 Responsiveness"] = "Respuesta V5", ["Magnetic V5 only. How fast the line force matches the target speed. Higher = snappier, lower = softer."] = "Solo Magnetic V5. En cuánto tiempo la fuerza iguala la velocidad objetivo. Más alto = más seco, más bajo = más suave.",
+    ["V5 Side Grip"] = "Agarre lateral V5", ["Magnetic V5 only. How much of your sideways drift the force cancels. 0% = pure magnet pull (you keep drifting), 100% = locked onto the line."] = "Solo Magnetic V5. Cuánto del desvío lateral corrige la fuerza. 0% = imán puro (sigues derivando), 100% = clavado a la línea.",
+    ["V6 Winch Force"] = "Fuerza del cabrestante V6", ["Magnetic V6 only. Strongest pull the winch can give, as acceleration. Higher = the rope reels you in even through resistance."] = "Solo Magnetic V6. La mayor fuerza del cabrestante, como aceleración. Más alto = la cuerda te iza incluso con resistencia.",
+    ["V6 Show Rope"] = "Mostrar cuerda V6", ["Magnetic V6 only. Draws the rope between you and the target (only you see it)."] = "Solo Magnetic V6. Dibuja la cuerda entre tú y el objetivo (solo la ves tú).",
+    ["V3 Responsiveness"] = "Respuesta V3", ["Magnetic V3 only. How fast the force matches the target speed. Higher = snappier, lower = softer."] = "Solo Magnetic V3. En cuánto tiempo la fuerza iguala la velocidad objetivo. Más alto = más seco, más bajo = más suave.",
+    ["Natural Pull"] = "Pull natural", ["Speeds up and brakes smoothly, curving in instead of a straight dash. Off = raw pull."] = "Acelera y frena suave, entrando en curva en vez de un dash recto. Apagado = pull directo.",
+    ["Natural Amount"] = "Intensidad natural", ["Softer start and landing. Higher = a bit slower pull."] = "Arranque y llegada más suaves. Más alto = pull un poco más lento.",
+    ["Target"] = "Objetivo", ["Head"] = "Cabeza",
+["Predict Target"] = "Predecir objetivo",
+    ["Line of Sight"] = "Línea de visión", ["Ping Comp Amount"] = "Fuerza comp. de ping",
+    ["Deceleration"] = "Deceleración", ["Smooth"] = "Suavizado", ["Smooth Intensity"] = "Intensidad del suavizado",
+    ["Curve"] = "Curva", ["Linear"] = "Lineal",
+    ["Shape of the launch and braking (needs Smooth ON)."] = "Forma del arranque y frenado (requiere Suavizado).",
+    ["<b>Linear</b>: no smoothing, speed changes at a constant rate."] = "<b>Lineal</b>: sin suavizado, la velocidad cambia a ritmo constante.",
+    ["<b>In</b>: slow start and early braking. Very gentle arrival, but a bit later."] = "<b>In</b>: arranque lento y frenado temprano. Llegas muy suave, pero un poco más tarde.",
+    ["<b>Out</b>: sharp start and late braking. You arrive fast and brake almost at the end."] = "<b>Out</b>: arranque seco y frenado tardío. Llegas rápido y frenas casi al final.",
+    ["<b>In-Out</b>: smooth leaving and arriving (the classic one, smoothstep)."] = "<b>In-Out</b>: suave al salir y al llegar (la de siempre, smoothstep).",
+    ["<b>Expo</b>: explosive start and a hard stop at the end. The most aggressive."] = "<b>Expo</b>: arranque explosivo y frenazo seco al final. La más agresiva.",
+
+
+
+
+
+
+["Platform -Y"] = "Plataforma -Y",
+    ["Instant Stop"] = "Parada instantánea", ["Inertia"] = "Inercia", ["Inertia Strength"] = "Fuerza de inercia",
+    ["Inertia Time"] = "Tiempo de inercia",
+
+
+
+    ["Max Range"] = "Rango máximo", ["Pull Speed"] = "Velocidad del pull", ["Pull Duration"] = "Duración del pull",
+    ["Noclip Extra Time"] = "Tiempo extra de noclip", ["Height Clearance"] = "Altura sobre el objetivo",
+    ["Window Start"] = "Inicio de ventana", ["Window End"] = "Fin de ventana",
+    ["Stick Distance"] = "Distancia de enganche", ["Check Length"] = "Largo de detección", ["Check Width"] = "Ancho de detección",
+    -- Visuals
+    ["Lock Pull Pos"] = "Fijar posición del pull", ["Pull Size"] = "Tamaño del pull",
+    ["Button Transparency"] = "Transparencia del botón", ["Roundness"] = "Redondez", ["FPS Boost"] = "Más FPS",
+    ["Load V4"] = "Cargar V4", ["Copies the FFlags and loads the V4 loader."] = "Copia las FFlags y carga el loader V4.",
+    ["LOAD"] = "CARGAR", ["Headless"] = "Sin cabeza", ["Enable Fonts"] = "Activar fuentes",
+    ["Font Size"] = "Tamaño de fuente", ["Restart Font"] = "Reiniciar fuente", ["RESTART"] = "REINICIAR",
+    ["Default Font"] = "Fuente por defecto", ["DEFAULT"] = "DEFECTO",
+    -- Settings
+    ["Interface language."] = "Idioma de la interfaz.", ["Sound"] = "Sonido", ["Cybernetic"] = "Cibernético",
+    ["Silent"] = "Silencio", ["All Parts"] = "Todo el cuerpo", ["Root (HRP)"] = "Raíz (HRP)", ["Arms"] = "Brazos",
+    ["Legs"] = "Piernas", ["Accessories"] = "Accesorios", ["Toggle Panel"] = "Mostrar/ocultar panel",
+    ["Master"] = "Interruptor general", ["Cancel Dash"] = "Cancelar dash",
+    ["Log parts on pull"] = "Registrar partes al pull", ["Copy debug log"] = "Copiar registro", ["COPY"] = "COPIAR",
+    ["Script"] = "Script", ["Unload Script"] = "Descargar script", ["UNLOAD"] = "DESCARGAR",
+    -- estado / avisos
+    ["ACTIVE"] = "ACTIVO", ["STANDBY"] = "EN ESPERA", ["READY"] = "LISTO", ["RUN"] = "EJECUTAR",
+    ["CONFIRM?"] = "¿CONFIRMAR?", ["PRESS A KEY"] = "PULSA UNA TECLA",
+    ["Loaded and ready"] = "Cargado y listo", ["Pull module active"] = "Módulo de pull activo",
+    ["Pull module standby"] = "Módulo de pull en espera",
+["Ping Comp"] = "Comp. de ping",
+    ["Simplifying graphics"] = "Simplificando gráficos", ["Restoring graphics"] = "Restaurando gráficos",
+    ["Already loading..."] = "Ya se está cargando...", ["Already loaded - FFlags copied"] = "Ya cargado - FFlags copiadas",
+    ["Already loaded (no clipboard here)"] = "Ya cargado (sin portapapeles aquí)",
+    ["FFlags copied - loading V4..."] = "FFlags copiadas - cargando V4...",
+    ["Loading V4 (no clipboard here)..."] = "Cargando V4 (sin portapapeles aquí)...",
+    ["Download failed - check your connection"] = "Falló la descarga - revisa tu conexión",
+    ["Loaded"] = "Cargado", ["No fonts available yet"] = "Aún no hay fuentes disponibles",
+    ["Default font restored"] = "Fuente por defecto restaurada",
+    ["Do a pull, then tap Copy debug log"] = "Haz un pull y toca Copiar registro",
+    ["No clipboard here - see the console"] = "Sin portapapeles aquí - mira la consola",
+    ["Modules Active"] = "Módulos activos", ["Modules Suspended"] = "Módulos suspendidos",
+    ["All systems active"] = "Todos los sistemas activos", ["All systems on standby"] = "Todos los sistemas en espera",
+    ["Language changed"] = "Idioma cambiado",
+    -- motor de fuentes
+    ["Connecting to GitHub..."] = "Conectando con GitHub...", ["Loading fonts..."] = "Cargando fuentes...",
+    ["Your executor has no file support"] = "Tu executor no soporta archivos",
+    -- Apariencia (pestana integrada de la libreria)
+    ["Look"] = "Aspecto", ["Theme"] = "Tema", ["Pick an accent and glass tint."] = "Elige el acento y el tinte del cristal.",
+    ["Glass Transparency"] = "Transparencia del cristal", ["Background Blur"] = "Desenfoque de fondo",
+    ["Frosts the world behind the window."] = "Empaña el mundo tras la ventana.", ["Blur Amount"] = "Cantidad de desenfoque",
+    ["UI Scale"] = "Escala de la interfaz", ["Corner Roundness"] = "Redondez de esquinas", ["Animations"] = "Animaciones",
+    ["Off = instant, no motion at all."] = "Apagado = instantáneo, sin movimiento.",
+    ["Liquid Glass Motion"] = "Cristal líquido", ["Drifting light and a shimmering edge."] = "Luz a la deriva y borde brillante.",
+    ["Notifications"] = "Notificaciones", ["Show notices for events."] = "Muestra avisos de eventos.",
+    ["Dynamic Island"] = "Isla dinámica", ["Notices on a top pill. Off = bottom toasts."] = "Avisos en una píldora arriba.",
+    ["Maintenance"] = "Mantenimiento", ["Reset Appearance"] = "Restablecer apariencia",
+    ["Restores the look to default."] = "Devuelve el aspecto por defecto.", ["RESET"] = "RESTABLECER",
+    ["Reset to defaults"] = "Valores restablecidos",
+    -- Smooth / Blend Affects, Max Force, Cancel Distance
+
+
+
+
+
+
+
+
+
+    -- Anti-Gravity / Zero Velocity On Snap
+    ["Anti-Gravity"] = "Anti-gravedad", ["Cancels gravity while pulling. 0% = off."] = "Cancela la gravedad al hacer pull. 0% = apagado.",
+    ["Freeze -Y"] = "Congelar -Y", ["While pulling you can't go down, only up. Forces Anti-Gravity to 100%."] = "Durante el pull no puedes bajar, solo subir. Fuerza la anti-gravedad al 100%.",
+    ["Vertical"] = "Vertical",
+    ["What the snap zeroes. Pick any: Horizontal = X/Z, Vertical = Y, Angular = spin."] = "Qué pone a 0 el snap. Elige varios: Horizontal = X/Z, Vertical = Y, Angular = giro.",
+    ["Where you aim. Pick several to aim at their midpoint. Neck = where head meets torso."] = "Dónde apuntas. Elige varios para apuntar a su punto medio. Cuello = donde la cabeza se une al torso.",
+    ["Zero Velocity On Snap"] = "Velocidad 0 al hacer snap", ["Snap in range: stop dead. Else: kill dash."] = "Snap en rango: frena todo. Si no: quita el dash.",
+    ["Zero Velocity Mode"] = "Modo de velocidad 0", ["What the snap zeroes. All = linear + angular. Horizontal = X/Z only. Angular = spin only."] = "Qué pone a 0 el snap. All = lineal + angular. Horizontal = solo X/Z. Angular = solo giro.",
+    ["All"] = "Todo", ["Horizontal"] = "Horizontal", ["Angular"] = "Angular",
+    ["Zero Hold Frames"] = "Frames de hold a 0", ["Keeps zeroing for extra frames after the snap. 0 = off."] = "Sigue poniendo la velocidad a 0 unos frames tras el snap. 0 = apagado.",
+    ["Off"] = "Apagado",
+    ["Snap Range"] = "Rango del snap", ["Distance to the target where the snap (and zero velocity) kicks in."] = "Distancia al objetivo donde actúa el snap (y la velocidad 0).",
+    -- Flow
+    ["Flow Intensity"] = "Intensidad de fluidez", ["Natural curves + soft start. 0% = off."] = "Curvas naturales + arranque suave. 0% = apagado.",
+    -- Auto Block
+    ["Reads enemy attack animations and holds your block key (F) at the right moment. Made for The Strongest Battlegrounds. Based on the open source Auto Block by Ayer (@aristooey)."] = "Lee las animaciones de ataque del enemigo y mantiene tu tecla de bloqueo (F) en el momento justo. Hecho para The Strongest Battlegrounds. Basado en el Auto Block open source de Ayer (@aristooey).",
+    ["Blocks incoming attacks for you (key F)."] = "Bloquea los ataques por ti (tecla F).",
+    ["What to Block"] = "Qué bloquear", ["Consecutive Punches"] = "Golpes consecutivos",
+    ["Lethal Whirlwind Stream"] = "Torbellino letal", ["Binding Cloth"] = "Tela vinculante",
+    ["Only Block If Facing Me"] = "Bloquear solo si me miran", ["Ignores attacks that can't reach you."] = "Ignora ataques que no pueden alcanzarte.",
+    ["Auto M1 After Block"] = "M1 automático tras bloquear", ["Counter-attacks right after a block."] = "Contraataca justo tras bloquear.",
+    ["Auto Rotate"] = "Auto rotación", ["Auto Rotate to Target"] = "Rotar hacia el objetivo", ["Turns you toward the attacker."] = "Te gira hacia el atacante.",
+    ["Rotate Method"] = "Método de rotación", ["BodyGyro turns you. Camera turns the camera."] = "BodyGyro te gira. Camera gira la cámara.",
+    ["Network"] = "Red", ["Network Flags"] = "Flags de red", ["Faster physics sending while Auto Block is on."] = "Envío de físicas más rápido con Auto Block activo.",
+    ["Auto Block ON"] = "Auto Block activado", ["Auto Block OFF"] = "Auto Block desactivado",
+    ["Could not load the Auto Block module"] = "No se pudo cargar el módulo de Auto Block",
+    -- Frog Jump / Lock-On
+
+
+
+    ["Jump again in mid-air right after a pull."] = "Salta de nuevo en el aire justo después del pull.",
+    ["Jump Window"] = "Ventana de salto", ["How long after the pull you can frog jump."] = "Cuánto tiempo tras el pull puedes saltar.",
+    ["Extra Jumps"] = "Saltos extra", ["Mid-air jumps allowed inside the window."] = "Saltos en el aire permitidos en la ventana.",
+    ["Jump Power"] = "Fuerza del salto", ["Strength of each frog jump."] = "Fuerza de cada salto.",
+    ["After-Dash Lock-On"] = "Lock-On tras el dash",
+    ["Lock-on only turns your <b>character</b> to face the target. Your camera is never moved, rotated or changed."] = "El lock-on solo gira a tu <b>personaje</b> hacia el objetivo. Tu cámara nunca se mueve, rota ni cambia.",
+    ["Lock On After Dash"] = "Lock tras el dash", ["Faces them once the pull finishes."] = "Los mira cuando termina el pull.",
+    ["Activation Delay"] = "Retraso de activación", ["Wait this long after the pull ends."] = "Espera este tiempo tras terminar el pull.",
+    ["Turn Speed"] = "Velocidad de giro", ["Higher snaps around faster. Max = instant."] = "Más = gira más rápido. Máx = instantáneo.",
+    ["Break Range"] = "Rango de ruptura", ["Lock drops if they get farther than this."] = "El lock se suelta si se alejan más que esto.",
+    ["Release On Move"] = "Soltar al moverte", ["Walking releases the lock early."] = "Caminar suelta el lock antes.",
+    ["Lock Button"] = "Botón Lock", ["Floating button to lock / unlock."] = "Botón flotante para fijar / soltar el lock.",
+    ["Lock Button Pos"] = "Fijar posición del botón Lock", ["Lock Button Size"] = "Tamaño del botón Lock",
+    ["Lock released"] = "Lock soltado", ["No target in range"] = "Sin objetivo en rango",
+
+
+
+
+    ["Instant"] = "Instantáneo",
+    -- Target (Head / Neck / Torso) y Magnet Blend
+    ["Neck"] = "Cuello", ["Torso"] = "Torso",
+    ["Magnet"] = "Imán",
+    -- presets de la isla
+    ["Soft"] = "Suave", ["Aggressive"] = "Agresivo", ["Legit"] = "Legítimo",
+    ["Where you aim. Neck = where head meets torso."] = "Dónde apuntas. Cuello = donde la cabeza se une al torso.",
+    ["Magnet Blend"] = "Mezcla magnética",
+    ["Eases your speed into the pull. Off = raw speed."] = "Suaviza tu velocidad hacia el pull. Apagado = directa.",
+    ["Blend Strength"] = "Fuerza de mezcla",
+    ["How fast your speed follows the pull."] = "Qué tan rápido tu velocidad sigue al pull.",
+    ["Pull Damping"] = "Amortiguación del pull",
+    ["Speed kept after blending. 100% = none."] = "Velocidad que se conserva. 100% = sin amortiguar.",
+}
+
+-- textos con numeros o variables: [patron, reemplazo]
+M.PATTERNS = {
+    {"^(.+) applied$", function(v) return (M.ES[v] or v) .. " aplicado" end},
+    {"^(.+) saved with your current settings$", function(v) return (M.ES[v] or v) .. " guardado con tus ajustes actuales" end},
+    {"^Movement set to (.+)$", function(v) return "Movimiento: " .. (M.ES[v] or v) end},
+    {"^Aiming at (.+)$", function(v) return "Apuntando a: " .. (M.ES[v] or v) end},
+    {"^Locked on (.+)$", "Lock en: %1"},
+    {"^(%d+) frames?$", "%1 frame(s)"},
+    {"^Ping ~(%d+) ms | jitter ~(%d+) ms | lead ~(%d+) ms$", "Ping ~%1 ms | jitter ~%2 ms | adelanto ~%3 ms"},
+    {"^Downloading (%d+)/(%d+): (.+)$", "Descargando %1/%2: %3"},
+    {"^(%d+) font%(s%) synced %((%d+) failed%)$", "%1 fuente(s) sincronizada(s) (%2 fallida(s))"},
+    {"^(%d+) font%(s%) synced$", "%1 fuente(s) sincronizada(s)"},
+    {"^Sync failed: (.-) %- using saved fonts$", "Falló la sincronización: %1 - usando fuentes guardadas"},
+    {"^Sync failed: (.*)$", "Falló la sincronización: %1"},
+    {"^(%d+) part%(s%) copied$", "%1 parte(s) copiada(s)"},
+    {"^Could not compile: (.*)$", "No se pudo compilar: %1"},
+    {"^Error running V4: (.*)$", "Error al ejecutar V4: %1"},
+}
+
+-- se traducen aunque el idioma sea English (para que el selector diga siempre "English / Español")
+M.ALWAYS = {["Spanish"] = "Español"}
+
+function M.new(gui, getLanguage, track, islandGui)
+    local I18N = {}
+
+    -- La libreria escribe los titulos de seccion en MAYUSCULAS: version en mayusculas del diccionario
+    -- (string.upper solo cambia ASCII, por eso las vocales con tilde se suben a mano)
+    local UPPER_ES = {["á"] = "Á", ["é"] = "É", ["í"] = "Í", ["ó"] = "Ó", ["ú"] = "Ú", ["ñ"] = "Ñ", ["ü"] = "Ü"}
+    local function upperES(s)
+        s = string.upper(s)
+        for k, v in pairs(UPPER_ES) do s = string.gsub(s, k, v) end
+        return s
+    end
+    I18N.ESU = {}
+    for k, v in pairs(M.ES) do I18N.ESU[string.upper(k)] = upperES(v) end
+
+    function I18N.translate(s)
+        local always = M.ALWAYS[s]
+        if always then return always end
+        if getLanguage() ~= "Spanish" then return s end
+        local v = M.ES[s] or I18N.ESU[s]
+        if v then return v end
+        for _, p in ipairs(M.PATTERNS) do
+            local r, n = string.gsub(s, p[1], p[2])
+            if n > 0 then return r end
+        end
+        return s
+    end
+
+    -- cada TextLabel / TextButton recuerda su texto original (en ingles) y se re-traduce cuando cambia
+    local i18nOrig = setmetatable({}, {__mode = "k"})
+    local i18nShown = setmetatable({}, {__mode = "k"})
+    local i18nWatched = setmetatable({}, {__mode = "k"})
+
+    local function i18nSync(inst)
+        local cur = inst.Text
+        if cur == "" then return end
+        local o = i18nOrig[inst]
+        if o == nil or i18nShown[inst] ~= cur then -- primera vez, o la libreria escribio un texto nuevo
+            o = cur
+            i18nOrig[inst] = o
+        end
+        local want = I18N.translate(o)
+        i18nShown[inst] = want
+        if want ~= cur then inst.Text = want end
+    end
+
+    local function i18nWatch(inst)
+        if i18nWatched[inst] then return end
+        if inst:IsA("TextLabel") or inst:IsA("TextButton") then
+            i18nWatched[inst] = true
+            track(inst:GetPropertyChangedSignal("Text"):Connect(function() i18nSync(inst) end))
+            i18nSync(inst)
+        end
+    end
+
+    -- repasa toda la ventana (al cambiar de idioma)
+    function I18N.apply()
+        for _, root in ipairs({gui, islandGui}) do
+            for _, d in ipairs(root:GetDescendants()) do
+                if i18nWatched[d] then
+                    i18nSync(d)
+                else
+                    i18nWatch(d)
+                end
+            end
+        end
+    end
+
+    -- arranque: vigila todo lo existente y todo lo que se cree despues (avisos, filas de fuentes...)
+    function I18N.start()
+        I18N.apply()
+        for _, root in ipairs({gui, islandGui}) do
+            track(root.DescendantAdded:Connect(i18nWatch))
+        end
+    end
+
+    return I18N
+end
+
+return M
