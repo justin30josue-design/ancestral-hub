@@ -1,5 +1,5 @@
 --[[
-    AbsoluteSync module  |  API 1  |  v2.0.0
+    AbsoluteSync module  |  API 1  |  v2.1.0
     Loaded on demand by the Prismatic Hub script (when S.absSync is ON, which is the default).
 
     Port of output.lua ("Hiii v1.36") with these changes:
@@ -8,6 +8,9 @@
       * The render step is unbound on stop (the old one stayed bound forever) and the visual offset is always restored.
       * Notification "Absolute Sync Loaded" goes through the hub's own notify().
       * If Workspace:Blockcast does not exist in the executor it shows a warning instead of throwing an error.
+
+    v2.1.0: Absolute Sync se pausa mientras suena la animacion del uppercut (10503381238) y vuelve solo en cuanto esa animacion
+            termina o se cancela (el adelanto se quita de golpe y al volver se suaviza desde 0).
 
     ctx (passed by the main script): S, Players, RunService, notify (function), isAlive (function).
     build(ctx) returns { sync = function, stop = function }.
@@ -43,6 +46,9 @@ return {
         params.IgnoreWater = true
 
         -- estado del adelanto visual
+        local UPPERCUT = "10503381238" -- animacion del uppercut: mientras suena, el sync esta pausado
+        local animator                 -- Animator del personaje actual (se busca la primera vez que hace falta)
+        local isUpper = setmetatable({}, {__mode = "k"}) -- pista -> si es el uppercut (el string.find se hace una vez por pista)
         local offset = Vector3.zero    -- desplazamiento suavizado (lerp)
         local applied = Vector3.zero   -- lo que se sumo a root.CFrame este frame
         local didApply = false
@@ -73,7 +79,7 @@ return {
 
         local function clearChar()
             restore()
-            model, root, hum = nil, nil, nil
+            model, root, hum, animator = nil, nil, nil, nil
             offset = Vector3.zero
             table.clear(boxCF)
             table.clear(boxSize)
@@ -243,10 +249,36 @@ return {
             end)
         end
 
+        -- true mientras alguna pista del uppercut esta sonando. Se mira el estado de la pista cada frame (no solo el evento AnimationPlayed):
+        -- asi tambien se entera si el juego la reproduce desde el servidor y, sobre todo, cuando la animacion se CANCELA (la pista deja de sonar).
+        local function uppercutPlaying()
+            if not (animator and animator.Parent) then
+                animator = hum and hum:FindFirstChildOfClass("Animator")
+                if not animator then return false end
+            end
+            local ok, tracks = pcall(animator.GetPlayingAnimationTracks, animator)
+            if not ok then return false end
+            for _, tr in ipairs(tracks) do
+                local m = isUpper[tr]
+                if m == nil then
+                    local id = tr.Animation and tr.Animation.AnimationId or ""
+                    m = string.find(id, UPPERCUT, 1, true) ~= nil
+                    isUpper[tr] = m
+                end
+                if m and tr.IsPlaying then return true end
+            end
+            return false
+        end
+
         local function onHeartbeat(dt)
             if not running then return end
             restore()
             if not (model and model.Parent and root and root.Parent and hum and hum.Parent and hum.Health > 0) then
+                offset = Vector3.zero
+                return
+            end
+            -- uppercut sonando: sin adelanto (restore() ya quito el de este frame). Al acabar / cancelarse vuelve a empezar desde 0 y se suaviza
+            if uppercutPlaying() then
                 offset = Vector3.zero
                 return
             end
