@@ -511,20 +511,10 @@ return {
                         history = {}
                         motion[model] = history
                     end
-                    -- se quitan primero las muestras viejas y una de ellas se REUTILIZA para la nueva: mismo resultado que
-                    -- insertar y luego podar, pero sin crear una tabla por modelo y por frame (menos basura = menos tirones)
-                    local sample
+                    table.insert(history, {t = now, position = root.Position, yaw = frameYaw(root.CFrame)})
                     while history[1] and now - history[1].t > MOTION_KEEP do
-                        local old = table.remove(history, 1)
-                        sample = sample or old
+                        table.remove(history, 1)
                     end
-                    local cf = root.CFrame
-                    if sample then
-                        sample.t, sample.position, sample.yaw = now, cf.Position, frameYaw(cf)
-                    else
-                        sample = {t = now, position = cf.Position, yaw = frameYaw(cf)}
-                    end
-                    history[#history + 1] = sample
                 end
             end
         end

@@ -10,11 +10,6 @@
     beta25: Zero Velocity Mode (All / Linear / Horizontal / Angular) + Zero Hold Frames (keeps the zero velocity for extra frames after the snap)
     beta26: renamed to Prismatic Hub (old ClaudeMaxxing settings file is read and carried over); Zero Velocity Mode / Target are multi-select;
             Freeze -Y; Teleport mode removed; Magnetic V1 (AssemblyLinearVelocity) / V2 (LinearVelocity) / V3 (VectorForce); Natural Pull
-    beta30: UI rework (EgoUI 1.7): Cascade-style sidebar with collapsible sections, tabs and sub-tabs (active one highlighted with the theme accent), title bar with
-            sidebar toggle / back / forward / search; tabs renamed (Combat, Targeting, Defense, Automation, Visuals, Fun, Settings, Appearance); header icon and
-            version text removed; island follows the UI theme background; sliders ignore vertical swipes; floating open button image per theme (Icons/<Theme>.png);
-            Cosmetics.lua (Headless / Korblox), Fonts.lua (font engine) and Symbols.lua (Cascade icons) are now on-demand modules; PULL button lives in EgoUI;
-            EgoUI saves settings + plays sounds + formats values, so every option is one line
     beta29: the island no longer opens the quick card while the UI is open (it just closes the UI); "Open panel" removed from the quick card, the UI opens
             with a floating image button (asset 134196336534219, draggable); quick card background follows the UI theme; new Fun tab: Headless / Korblox
             (moved from Visuals) + floating Dash Cancel button (size / roundness / transparency without touching the border / on-off / lock position;
@@ -26,10 +21,6 @@
     beta28: Magnetic V4 (SpringConstraint); Dash Profile gets Start Speed / Peak Hold / Stepped Decay / Tick Rate / Brake Curve / Power
     beta27: Auto Dash moved to a module (AutoDash.lua in the repo, loads on demand; shares one loader with Auto Block); the pull noclip uses
             NoCollisionConstraint pairs (you x target) instead of turning CanCollide off (Noclip Method in Settings picks which)
-
-    beta31: Magnetic V7 (dash-curve pull, no Dash Profile): keeps the dash's own speed (read from the dash curve at the moment of the pull), redirects it to the
-            target and ADDS Pull Speed as an extra impulse; everything brakes with the dash's stepped decay (x0.95 per 1/60 s tick, then the dash's final
-            stepped brake). New Settings > General > Sync ON / OFF (V7 locked to the dash clock / V7 from your current speed)
 
     Original logic: Astral (@lanzintherandom)  |  Made by Ego
     UI: EgoUI (loaded from GitHub, cached on disk)
@@ -184,11 +175,6 @@ local S = {
     -- Magnetic V6 (RopeConstraint): una cuerda atada al objetivo; el cabrestante (winch) la acorta a la velocidad deseada.
     --   v6Force = fuerza maxima del cabrestante como aceleracion en studs/s^2 (500-20000); v6Visible = dibujar la cuerda (solo la ves tu).
     v5Responsiveness = 40, v5Grip = 50, v6Force = 6000, v6Visible = false,
-    -- Magnetic V7 (curva del propio dash, sin Dash Profile): el pull conserva la velocidad del dash, la redirige al objetivo y le SUMA pullSpeed como impulso extra;
-    -- todo frena con el stepped decay del dash (x0.95 por tick de 1/60 s + el frenazo final en escalones).
-    --   v7Sync = ON: se ata al reloj del dash (la velocidad se lee de la curva del dash en el instante t del pull y los escalones siguen los ticks del dash)
-    --            OFF: usa tu velocidad actual en el pull y cuenta sus propios escalones desde ahi
-    v7Sync = true,
     manualPullVisible = true, manualPullLocked = false, manualPullSize = 64,
     manualPullPosX = 0.84, manualPullPosY = 0.66,
     buttonTransparency = 0.08, roundness = 28,
@@ -233,10 +219,6 @@ local S = {
     -- Freeze -Y: al empezar el pull (modo Magnetic) no puedes bajar, solo subir (salto / Frog Jump). Es un "trinquete": la altura
     -- minima sube contigo y no baja hasta que termina el pull. Con esto ON la anti-gravedad se fuerza al 100%.
     freezeDown = true,
-    -- Vertical Impulse: en vez de la fuerza de Anti-Gravity, cada paso de fisica del pull se da un impulso hacia arriba (ApplyImpulse) que frena
-    -- la caida y cancela la gravedad de ese paso, asi no te hundes. vImpulsePower = % de la caida que cancela cada impulso (100 = nunca bajas),
-    -- vImpulseLift = velocidad vertical (studs/s) que se mantiene (0 = solo sostiene tu altura). Subir (salto / Frog Jump) no se toca.
-    vImpulse = true, vImpulsePower = 100, vImpulseLift = 0,
     -- Zero Velocity On Snap: con snap (a <= snapRange studs) toda tu velocidad a 0; sin snap (fuera de ese rango) "dash velocity a 0"
     -- snapRange = rango del snap / tp en studs (se ajusta de 0.1 en 0.1 desde la UI)
     snapZeroVel = true, snapRange = 0.1,
@@ -252,14 +234,6 @@ local S = {
     -- Auto Dash (pestana Auto Dash): al detectar tu animacion de uppercut (10503381238) dispara el remoto del dash tras autoDashDelay s,
     -- y no vuelve a dispararlo hasta que pasen autoDashCooldown s (0-7). autoJump: ademas salta tras autoJumpDelay s.
     autoDash = false, autoDashDelay = 0, autoDashCooldown = 6, autoJump = false, autoJumpDelay = 0, autoJumpPower = 50,
-    -- Absolute Sync (AbsoluteSync.lua): adelanta tu personaje segun tu ping para que la sincronizacion se sienta mas pegada. Se carga al arrancar.
-    -- absSyncXZ / absSyncY = multiplicador horizontal / vertical, absSyncLerp = suavizado (0-1, mas alto = mas rapido)
-    absSync = true, absSyncXZ = 1, absSyncY = 1, absSyncLerp = 0.05,
-    -- Hitbox (Hitbox.lua): colliders invisibles pegados a los demas jugadores. Se carga al arrancar.
-    hitbox = true,
-    -- Pull Detection (PullDetect.lua): cuando arranca el pull tras el dash. Facing = la caja de antes; Trajectory = punto de maximo acercamiento;
-    -- Sweep = caja lanzada a lo largo del dash; pdReach = alcance (studs), pdLead = cuanto mira hacia delante (s), pdSweepWidth = ancho de la caja
-    detectMode = "Trajectory + Sweep", pdReach = 3, pdLead = 0.06, pdSweepWidth = 4,
     -- Presets de la isla (toca la isla): preset = el activo; presets = lo que guardaste manteniendo pulsado un chip (si no, los de fabrica)
     preset = "", presets = {},
     -- Idioma de la interfaz: "English" (por defecto) o "Spanish"; se cambia en Settings
@@ -288,7 +262,7 @@ local PERSIST = {
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "lineOfSight", "smooth", "smoothAmount", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "magnetBlend", "magnetSmooth", "magnetDamp", "flow", "natural", "naturalAmount", "v3Responsiveness", "v4Stiffness", "v4Damping", "v5Responsiveness", "v5Grip", "v6Force", "v6Visible", "v7Sync", "antiGravity", "freezeDown", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
+    "magnetBlend", "magnetSmooth", "magnetDamp", "flow", "natural", "naturalAmount", "v3Responsiveness", "v4Stiffness", "v4Damping", "v5Responsiveness", "v5Grip", "v6Force", "v6Visible", "antiGravity", "freezeDown", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
@@ -298,7 +272,6 @@ local PERSIST = {
     "curve", "language",
     "dashProfile", "dpRamp", "dpDecay", "dpBrake", "dpStart", "dpHold", "dpStepped", "dpTick", "dpBrakeCurve", "dpPower",
     "autoDash", "autoDashDelay", "autoDashCooldown", "autoJump", "autoJumpDelay", "autoJumpPower",
-    "absSync", "absSyncXZ", "absSyncY", "absSyncLerp", "hitbox", "detectMode", "pdReach", "pdLead", "pdSweepWidth",
     "preset", "presets", "lookVersion",
 }
 
@@ -397,7 +370,7 @@ do
     S.zeroVelMode = normSet(z, {"Horizontal", "Vertical", "Angular"}, {Horizontal = true, Vertical = true, Angular = true})
     S.targetPart = normSet(S.targetPart, {"Head", "Neck", "Torso"}, {Torso = true})
     -- Mode: "Teleport" se elimino y "Magnetic" (sin version) era el LinearVelocity de ahora = V2
-    if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Magnetic V3" or S.mode == "Magnetic V4" or S.mode == "Magnetic V5" or S.mode == "Magnetic V6" or S.mode == "Magnetic V7") then S.mode = "Magnetic V2" end
+    if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Magnetic V3" or S.mode == "Magnetic V4" or S.mode == "Magnetic V5" or S.mode == "Magnetic V6") then S.mode = "Magnetic V2" end
 end
 
 if S.abRotateMethod ~= "BodyGyro" and S.abRotateMethod ~= "Camera" then S.abRotateMethod = "BodyGyro" end
@@ -463,8 +436,6 @@ if not UI then
     end)
     do return end
 end
--- Symbols.lua: iconos de Cascade UI (solo los usados). Si no se puede descargar la interfaz funciona igual, sin iconos.
-local Symbols = loadLib("Symbols.lua", nil, function(lib) return type(lib.document) == "string" end)
 
 
 -- =====================================================================
@@ -491,7 +462,7 @@ end
 -- =====================================================================
 local character, rootPart
 local dashVelocity, rootChildConn, animConn, humDiedConn
-local PullDetect -- se crea mas abajo (Remote.make); detectPull lo usa
+local headlessHidden, korbloxHidden, korbloxLeg = {}, {}, nil
 local npcList = {}
 local isChecking = false
 local checkConn = nil
@@ -553,8 +524,7 @@ local function noop() end
 local Move = {endLock = noop, frogStart = noop, pullEnded = noop, reset = noop, unload = noop,
     lockChanged = noop, applyLockStyle = noop, applyFunStyle = noop, toggleLock = noop, grav = nil,
     yLock = nil, floorY = nil, -- Freeze -Y (conexion y altura minima del pull en curso)
-    tgt = {},                  -- cache de Target (ver selTargets)
-    v7 = {}}                   -- Magnetic V7: reloj del dash, snapshot de velocidad y propiedades del dash (ver abajo)
+    tgt = {}}                  -- cache de Target (ver selTargets)
 
 
 local function getRoot()
@@ -567,113 +537,12 @@ local function setHorizontalVelocityZero(r)
     r.AssemblyLinearVelocity = Vector3.new(0, curVel.Y, 0)
 end
 
--- =====================================================================
--- MAGNETIC V7: curva del propio dash (sin Dash Profile)
--- Medida en Dash_velocity.txt (el dash real, t desde que empieza a moverse): sube en ~0.03 s hasta el pico (141.47 studs/s), se queda
--- hasta el primer escalon (t = 0.04 s) y cada tick de 1/60 s multiplica x0.95 (34 escalones: 141.47 -> 24.73); despues frena en escalones
--- x0.62, x0.38, x0.17, x0.05, 0. dashSpeed(td) devuelve exactamente esa curva (con td = segundos desde que el dash empezo a moverse).
--- =====================================================================
-do
-    local V7 = Move.v7
-    local PEAK, TICK, DECAY = 141.47, 60, 0.95
-    local RAMP, F0, FIRST_STEP, STEPS = 0.03, 0.466, 0.04, 34
-    local BRAKE = {0.62, 0.38, 0.17, 0.05, 0}
-    local START_LAG = 0.0535 -- el dash del log empieza a moverse 0.0535 s despues de la animacion (solo si no se vio su LinearVelocity)
-    local MAX_AGE = 1.0      -- pasado este tiempo desde el dash ya no hay dash que sincronizar
-    V7.PEAK, V7.TICK, V7.DECAY = PEAK, TICK, DECAY
-
-    local cumBrake, acc = {}, 1
-    for i, f in ipairs(BRAKE) do acc *= f cumBrake[i] = acc end
-
-    function V7.dashSpeed(td)
-        if td < 0 then return 0 end
-        if td < RAMP then return PEAK * (F0 + (1 - F0) * td / RAMP) end
-        if td < FIRST_STEP then return PEAK end
-        local n = math.floor((td - FIRST_STEP) * TICK) + 1 -- escalones ya dados
-        if n <= STEPS then return PEAK * DECAY ^ n end
-        return PEAK * DECAY ^ STEPS * cumBrake[math.min(n - STEPS, #BRAKE)]
-    end
-
-    -- frenazo final del pull con la misma forma escalonada del dash: factor 1 -> 0 en los ultimos #BRAKE ticks
-    function V7.endBrake(left)
-        local window = #BRAKE / TICK
-        if left >= window then return 1 end
-        local idx = math.clamp(math.floor((window - math.max(left, 0)) * TICK) + 1, 1, #BRAKE)
-        return cumBrake[idx]
-    end
-
-    -- instante en que el dash empezo a moverse (nil si no hay dash reciente)
-    function V7.moveStart(now)
-        local t0
-        if V7.moveT0 and (not V7.animT0 or V7.moveT0 >= V7.animT0 - 0.05) then
-            t0 = V7.moveT0
-        elseif V7.animT0 then
-            t0 = V7.animT0 + START_LAG
-        end
-        if t0 and now - t0 >= -0.05 and now - t0 <= MAX_AGE then return t0 end
-        return nil
-    end
-
-    -- velocidad horizontal que llevas AHORA (la del propio dash si su constraint sigue vivo). Hay que tomarla antes de Dash Cancel,
-    -- que pone la velocidad a 0.
-    function V7.takeSnap()
-        local r = getRoot()
-        if not r then return end
-        local speed
-        local dv = dashVelocity
-        if dv and dv.Parent then
-            pcall(function()
-                local vv
-                if dv:IsA("LinearVelocity") then vv = dv.VectorVelocity elseif dv:IsA("BodyVelocity") then vv = dv.Velocity end
-                if vv then speed = Vector3.new(vv.X, 0, vv.Z).Magnitude end
-            end)
-        end
-        if not speed or speed < 1 then
-            local lv = r.AssemblyLinearVelocity
-            speed = Vector3.new(lv.X, 0, lv.Z).Magnitude
-        end
-        V7.snap = {t = os.clock(), speed = speed}
-    end
-
-    -- propiedades del dash del juego: limite de fuerza horizontal de su LinearVelocity / BodyVelocity (la Y se deja libre: la llevan Anti-Gravity / Freeze -Y)
-    function V7.readProps(inst)
-        local ok, limit = pcall(function()
-            if inst:IsA("LinearVelocity") then
-                local mode = inst.ForceLimitMode
-                if mode == Enum.ForceLimitMode.Magnitude then return inst.MaxForce end
-                if mode == Enum.ForceLimitMode.PerAxis then local a = inst.MaxAxesForce return math.max(a.X, a.Z) end
-                local p = inst.MaxPlanarAxesForce
-                return math.max(p.X, p.Y)
-            elseif inst:IsA("BodyVelocity") then
-                local f = inst.MaxForce
-                return math.max(f.X, f.Z)
-            end
-        end)
-        if ok and type(limit) == "number" and limit > 0 then V7.props = {limit = limit} end
-    end
-
-    function V7.applyProps(lv)
-        local p = V7.props
-        if not p or not lv then return end
-        pcall(function()
-            lv.ForceLimitMode = Enum.ForceLimitMode.PerAxis
-            lv.MaxAxesForce = Vector3.new(p.limit, 0, p.limit)
-        end)
-    end
-
-    function V7.reset() V7.moveT0, V7.animT0, V7.snap = nil, nil, nil end
-end
-
 local function clearLinearMotion()
     if Move.yLock then
         Move.yLock:Disconnect()
         Move.yLock = nil
     end
     Move.floorY = nil
-    if Move.impConn then
-        Move.impConn:Disconnect()
-        Move.impConn = nil
-    end
     if Move.grav then
         pcall(function() Move.grav:Destroy() end)
         Move.grav = nil
@@ -826,8 +695,6 @@ local function setupLinearMotion(root, inert, useForce, useSpring, useLine, useR
     -- frena en el mismo %. Subir (saltar) no se toca; un salto tuyo apaga la fuerza (ver JumpRequest).
     local ag = math.clamp((S.antiGravity or 0) / 100, 0, 1)
     if S.freezeDown then ag = 1 end -- Freeze -Y necesita la gravedad cancelada del todo (si no, se corrige un poquito cada frame)
-    local useImpulse = S.vImpulse and true or false
-    if useImpulse then ag = 0 end -- Vertical Impulse: los impulsos de abajo hacen el trabajo de la fuerza de Anti-Gravity
     if ag > 0 then
         local vf = Instance.new("VectorForce")
         vf.Name = "EgoPullAntiGravity"
@@ -877,39 +744,6 @@ local function setupLinearMotion(root, inert, useForce, useSpring, useLine, useR
             end
         end)
         Move.yLock = conn
-    end
-
-    -- Vertical Impulse: en cada paso de fisica del pull (PreSimulation) un ApplyImpulse hacia arriba hace tres cosas a la vez:
-    --   1) frena la caida (la velocidad Y negativa vuelve a la que se mantiene)
-    --   2) sostiene esa velocidad vertical: vImpulseLift (0 = solo mantiene tu altura)
-    --   3) cancela la gravedad de ese paso (g * dt)
-    -- Todo multiplicado por vImpulsePower (100% = no te hundes nunca). Si ya subes (salto, Frog Jump...) no se toca nada, asi los
-    -- saltos siguen haciendo su arco. Vive igual que el pull: la crea esta funcion y clearLinearMotion la destruye al terminar.
-    if useImpulse then
-        local okSig, sig = pcall(function() return RunService.PreSimulation end)
-        if not okSig or not sig then sig = RunService.Heartbeat end
-        local conn
-        conn = sig:Connect(function(dt)
-            local r = getRoot()
-            if not r or Move.impConn ~= conn then
-                conn:Disconnect()
-                return
-            end
-            local k = math.clamp((S.vImpulsePower or 100) / 100, 0, 1)
-            if k <= 0 then return end
-            local lift = math.clamp(S.vImpulseLift or 0, 0, 40)
-            local vy = r.AssemblyLinearVelocity.Y
-            if vy > lift + 0.5 then return end -- ya subes: no se toca
-            dt = math.clamp(tonumber(dt) or 1 / 60, 1 / 240, 0.1)
-            local dv = (lift - vy + workspace.Gravity * dt) * k
-            if dv <= 0 then return end
-            local okI = pcall(r.ApplyImpulse, r, Vector3.new(0, r.AssemblyMass * dv, 0))
-            if not okI then -- respaldo: si el ejecutor no deja ApplyImpulse se suma a la velocidad directamente
-                local v = r.AssemblyLinearVelocity
-                r.AssemblyLinearVelocity = Vector3.new(v.X, v.Y + dv, v.Z)
-            end
-        end)
-        Move.impConn = conn
     end
     return lv
 end
@@ -1177,7 +1011,55 @@ local function stopCheck()
     if checkConn then checkConn:Disconnect() checkConn = nil end
 end
 
--- Headless / Korblox viven en Cosmetics.lua (modulo bajo demanda, ver mas abajo: Cosmetics = Remote.make)
+local function hidePart(tbl, inst)
+    if tbl[inst] == nil then tbl[inst] = inst.Transparency end
+    inst.Transparency = 1
+end
+local function restoreHidden(tbl)
+    for inst, old in pairs(tbl) do
+        if inst.Parent then inst.Transparency = old end
+        tbl[inst] = nil
+    end
+end
+
+local function setHeadless(on)
+    restoreHidden(headlessHidden)
+    local head = character and character:FindFirstChild("Head")
+    if not (on and head) then return end
+    hidePart(headlessHidden, head)
+    for _, d in ipairs(head:GetChildren()) do
+        if d:IsA("Decal") then hidePart(headlessHidden, d) end
+    end
+end
+
+local function setKorblox(on)
+    if korbloxLeg then korbloxLeg:Destroy() korbloxLeg = nil end
+    restoreHidden(korbloxHidden)
+    if not (on and character) then return end
+    local anchor = character:FindFirstChild("RightUpperLeg") or character:FindFirstChild("Right Leg")
+    if not anchor then return end
+    for _, name in ipairs({"RightUpperLeg", "RightLowerLeg", "RightFoot", "Right Leg"}) do
+        local p = character:FindFirstChild(name)
+        if p then hidePart(korbloxHidden, p) end
+    end
+    local leg = Instance.new("Part")
+    leg.Name = "EgoKorbloxLeg"
+    leg.Size = anchor.Size
+    leg.CanCollide = false
+    leg.Massless = true
+    leg.Color = C(15, 15, 15)
+    leg.CFrame = anchor.CFrame
+    local mesh = Instance.new("SpecialMesh")
+    mesh.MeshType = Enum.MeshType.FileMesh
+    mesh.MeshId = "rbxassetid://101851696"
+    mesh.TextureId = "rbxassetid://101851254"
+    mesh.Parent = leg
+    local weld = Instance.new("WeldConstraint")
+    weld.Part0, weld.Part1 = anchor, leg
+    weld.Parent = leg
+    leg.Parent = character
+    korbloxLeg = leg
+end
 
 -- =====================================================================
 -- TARGETING (Head / Neck / Torso + Cleaned Detection + Players & NPCs)
@@ -1250,8 +1132,7 @@ local function getTargetPosition(targetModel)
     if not node then return nil end
     local basePos = nodePos(node) + Vector3.new(0, S.heightClearance, 0)
     local ping = 0
-    local okPing, pv = pcall(player.GetNetworkPing, player) -- sin closure: esta funcion se llama varias veces por frame durante la ventana del pull
-    if okPing and pv then ping = pv end
+    pcall(function() ping = player:GetNetworkPing() end)
     if ping > 0 then
         local hrp = targetModel:FindFirstChild("HumanoidRootPart")
         if hrp then
@@ -1272,17 +1153,6 @@ local function isFacingTarget(targetModel)
     local forwardDist = -localPos.Z
     local sideDist = math.abs(localPos.X)
     return (forwardDist > -0.5 and forwardDist <= S.checkLength) and (sideDist <= S.checkWidth)
-end
-
--- Decide si el pull debe arrancar ya. Facing = la caja de antes; los otros modos los resuelve PullDetect.lua.
--- Si el modulo aun no bajo o fallo, se usa Facing para que el pull nunca se quede sin deteccion.
-local function detectPull(target, dt, pos)
-    if S.detectMode == "Facing" or not PullDetect then return isFacingTarget(target) end
-    local engine = PullDetect.get()
-    if not engine then return isFacingTarget(target) end
-    local ok, hit = pcall(engine.check, target, dt, pos)
-    if ok then return hit == true end
-    return isFacingTarget(target)
 end
 
 local LOS = {}
@@ -2103,10 +1973,6 @@ local function curveShape(x)
 end
 
 local function startPull(part)
-    if S.mode == "Magnetic V7" then -- velocidad del dash ANTES de que nada la ponga a 0 (manual pull: no hubo snapshot del dash)
-        local sn = Move.v7.snap
-        if not sn or os.clock() - sn.t > 0.1 then Move.v7.takeSnap() end
-    end
     stopPull(false)
     Dbg.pullStart, Dbg.log = os.clock(), {}
     Ghost.start()
@@ -2183,29 +2049,8 @@ local function startPull(part)
     --                 de lado. Slider V6 Winch Force (y V6 Show Rope para ver la cuerda).
     local useV5 = (S.mode == "Magnetic V5")
     local useV6 = (S.mode == "Magnetic V6")
-    --   Magnetic V7 = la curva del propio dash (NO usa Dash Profile ni Deceleration / Smooth / Flow / Natural Pull / Magnet Blend). Se aplica con un
-    --                 LinearVelocity como V2, con el limite de fuerza del LinearVelocity del dash. En el instante t del pull:
-    --                   velocidad = (velocidad del dash en ese t, redirigida al objetivo) + Pull Speed (impulso extra, no lo reemplaza)
-    --                 y las dos partes bajan con el stepped decay del dash (x0.95 por tick de 1/60 s), frenando en escalones al acabar Pull Duration.
-    --                 Sync ON: la velocidad del dash sale de su curva en t y los ticks siguen el reloj del dash. Sync OFF: tu velocidad actual
-    --                 en el pull, con sus propios ticks desde ahi.
-    local useV7 = (S.mode == "Magnetic V7")
     local lv = setupLinearMotion(root, useV1 or useV3 or useV4 or useV5 or useV6, useV3, useV4, useV5, useV6)
     if not lv then return end
-    local v7 = nil
-    if useV7 then
-        local V7 = Move.v7
-        V7.applyProps(lv)
-        local now0 = os.clock()
-        local mt0 = V7.moveStart(now0)
-        local sn = V7.snap
-        v7 = {
-            synced = (S.v7Sync and mt0 ~= nil) and true or false,
-            t0 = mt0,
-            base = (sn and now0 - sn.t < 0.5) and sn.speed or 0,
-        }
-        if v7.synced then v7.tick0 = math.floor((now0 - mt0) * V7.TICK) end
-    end
 
     local lastDt = 1 / 60 -- dt del ultimo step (lo usa V3 para calcular la fuerza)
     local function applyPullVel(v) -- v = velocidad X/Z deseada (la Y de v se ignora)
@@ -2612,23 +2457,6 @@ local function startPull(part)
         return f * math.clamp((S.dpPower or 100) / 100, 0.2, 2)
     end
 
-    -- Magnetic V7: velocidad total = dash (su curva en t, o tu velocidad del pull bajando x0.95 por tick) + Pull Speed (impulso extra que baja igual),
-    -- por el frenazo escalonado final. n = ticks desde el pull.
-    local function v7Speed(now, el)
-        local V7 = Move.v7
-        local base, n
-        if v7.synced then
-            local td = now - v7.t0
-            base = V7.dashSpeed(td)
-            n = math.max(math.floor(td * V7.TICK) - v7.tick0, 0)
-        else
-            n = math.floor(el * V7.TICK)
-            base = v7.base * V7.DECAY ^ n
-        end
-        local extra = maxSpeed * V7.DECAY ^ n
-        return (base + extra) * V7.endBrake(duration - el)
-    end
-
     -- Perfil de velocidad 0..1 segun la distancia horizontal que queda: Deceleration + Smooth (con Curve) + arranque suave.
     local function profile(dist, startD, sm, elapsed)
         local k = 1
@@ -2689,9 +2517,7 @@ local function startPull(part)
         local now = os.clock()
         local elapsed = now - t0
         local speed
-        if useV7 then
-            speed = v7Speed(now, elapsed)
-        elseif S.dashProfile then
+        if S.dashProfile then
             speed = maxSpeed * dashShape(elapsed)
         else
             speed = maxSpeed * profile(hDist, startDist, smoothI, elapsed)
@@ -2716,10 +2542,6 @@ local function startPull(part)
         end
 
         local vel = (toAim / hDist) * finalSpeed
-        if useV7 then -- V7: la direccion va directa al objetivo y la velocidad es la del dash + el impulso; nada de Flow / Magnet Blend / Natural Pull
-            applyPullVel(vel)
-            return
-        end
 
         -- Flow (fluidez): en vez de apuntar de golpe al objetivo, la direccion se mueve hacia el con suavizado
         -- (curvas naturales si el objetivo se mueve; el arranque parte de la direccion que ya llevabas) y la velocidad
@@ -2842,7 +2664,7 @@ local function doTPAndStick()
     local dashStartTime = os.clock()
 
     if checkConn then checkConn:Disconnect() checkConn = nil end
-    checkConn = RunService.Heartbeat:Connect(function(dt)
+    checkConn = RunService.Heartbeat:Connect(function()
         local r = getRoot()
         local elapsed = os.clock() - dashStartTime
 
@@ -2856,11 +2678,10 @@ local function doTPAndStick()
             if not currentPos then return end
 
             if (r.Position - currentPos).Magnitude <= S.stickDistance then
-                if detectPull(lockedTarget, dt, currentPos) then
+                if isFacingTarget(lockedTarget) then
                     stopCheck()
                     lastPull = os.clock()
 
-                    if S.mode == "Magnetic V7" then Move.v7.takeSnap() end -- antes de Dash Cancel (pone la velocidad a 0)
                     if S.dashCancel then dashCancel() end
                     local part = getTargetNode(lockedTarget)
                     if part then startPull(part) end
@@ -2875,8 +2696,10 @@ local function bindCharacter(char)
     Move.reset()
     stopCheck()
     stopPull(false)
+    table.clear(headlessHidden)
+    table.clear(korbloxHidden)
+    korbloxLeg = nil
     dashVelocity = nil
-    Move.v7.reset()
     if rootChildConn then rootChildConn:Disconnect() rootChildConn = nil end
     if animConn then animConn:Disconnect() animConn = nil end
     if humDiedConn then humDiedConn:Disconnect() humDiedConn = nil end
@@ -2886,8 +2709,6 @@ local function bindCharacter(char)
         rootChildConn = rootPart.ChildAdded:Connect(function(v)
             if v.Name ~= "EgoPullLinearVelocity" and (v:IsA("BodyVelocity") or v:IsA("LinearVelocity")) then
                 dashVelocity = v
-                Move.v7.moveT0 = os.clock() -- V7: el dash acaba de empezar a moverse
-                Move.v7.readProps(v)
             end
         end)
     end
@@ -2906,7 +2727,6 @@ local function bindCharacter(char)
                 if not S.enabled then return end
                 for targetId, enabledAnim in pairs(S.targetAnimations) do
                     if enabledAnim and string.find(id, targetId) then
-                        Move.v7.animT0 = os.clock() -- V7: reloj del dash
                         task.wait(0.01)
                         doTPAndStick()
                         break
@@ -2974,29 +2794,471 @@ local function setFpsBoost(on)
 end
 
 -- =====================================================================
--- FONTS (Javier Font): el motor vive en Fonts.lua (modulo bajo demanda, ver FontsMod mas abajo)
--- Aqui solo queda la tabla que comparten el script y el modulo, para que la pestana funcione aunque el modulo aun no este cargado.
+-- FONTS (Javier Font): GitHub sync + global font engine
 -- =====================================================================
 local Fonts = {
-    rowRefreshers = {}, list = {}, byId = {}, active = false, current = nil,
-    status = S.fontsEnabled and "Loading fonts..." or "Off. Turn on Enable Fonts to load them.",
+    ROOT = "Javier Font",
+    REPO = "https://github.com/justin30josue-design/Fonts/tree/main/Fonts",
+    list = {}, byId = {}, faces = {},
+    originals = {},
+    hooks = {}, rowRefreshers = {},
+    current = nil, active = false, busy = false, token = 0,
+    appliedFace = nil, status = "",
 }
-Fonts.applyCurrent = function() end -- el modulo las reemplaza al cargarse
-Fonts.stop = function() end
-Fonts.rescan = function() end
-Fonts.restart = function() return "Turn on Enable Fonts first" end
+Fonts.CACHE = Fonts.ROOT .. "/Cache"
+
+do
+    local ga = (type(getcustomasset) == "function" and getcustomasset)
+        or (type(getsynasset) == "function" and getsynasset) or nil
+    Fonts.getAsset = ga
+    Fonts.supported = ga ~= nil
+        and type(makefolder) == "function" and type(isfolder) == "function"
+        and type(listfiles) == "function" and type(writefile) == "function"
+end
+
+function Fonts.setStatus(t)
+    Fonts.status = t
+    if Fonts.statusLabel and Fonts.statusLabel.Parent then Fonts.statusLabel.Text = t end
+end
+
+function Fonts.ensure(path)
+    pcall(function() if not isfolder(path) then makefolder(path) end end)
+end
+
+function Fonts.setup()
+    if not Fonts.supported then return end
+    Fonts.ensure(Fonts.ROOT)
+    Fonts.ensure(Fonts.CACHE)
+end
+
+function Fonts.isFontName(name)
+    local ext = tostring(name):lower():match("%.(%w+)$")
+    return ext == "ttf" or ext == "otf"
+end
+
+function Fonts.displayName(file)
+    return (tostring(file):gsub("%.[^%.]+$", ""))
+end
+
+function Fonts.urlEncode(p)
+    return (p:gsub("[^%w%-%._~/]", function(c) return string.format("%%%02X", string.byte(c)) end))
+end
+
+function Fonts.http(url)
+    local req = httpRequest or (fluxus and fluxus.request)
+    if req then
+        local ok, res = pcall(req, {Url = url, Method = "GET", Headers = {["User-Agent"] = "JavierFont"}})
+        if ok and type(res) == "table" then
+            local code = res.StatusCode or res.status_code
+            if res.Success ~= false and (code == nil or code == 200) and type(res.Body) == "string" then
+                return res.Body
+            end
+            return nil, "HTTP " .. tostring(code)
+        end
+    end
+    local ok, body = pcall(function() return game:HttpGet(url) end)
+    if ok and type(body) == "string" then return body end
+    return nil, "no connection"
+end
+
+function Fonts.looksLikeFont(body)
+    if #body < 1000 then return false end
+    local h = body:sub(1, 4)
+    return h == "\0\1\0\0" or h == "true" or h == "OTTO" or h == "ttcf"
+end
+
+function Fonts.download(url, fileName)
+    local body, err = Fonts.http(url)
+    if not body then return false, err or "download failed" end
+    if not Fonts.looksLikeFont(body) then return false, "not a valid .ttf/.otf" end
+    local ok, werr = pcall(writefile, Fonts.ROOT .. "/" .. fileName, body)
+    if not ok then return false, tostring(werr) end
+    return true
+end
+
+function Fonts.parseRepo(str)
+    str = tostring(str or ""):gsub("^https?://github%.com/", ""):gsub("%.git$", ""):gsub("/+$", "")
+    local parts = {}
+    for seg in str:gmatch("[^/]+") do parts[#parts + 1] = seg end
+    if #parts < 2 then return nil end
+    local branch, startIdx = nil, 3
+    if parts[3] == "tree" or parts[3] == "blob" then
+        branch, startIdx = parts[4], 5
+    end
+    local pathParts = {}
+    for i = startIdx, #parts do pathParts[#pathParts + 1] = parts[i] end
+    return parts[1], parts[2], branch, table.concat(pathParts, "/")
+end
+
+function Fonts.listViaApi(user, repo, branch, path)
+    local api = "https://api.github.com/repos/" .. user .. "/" .. repo .. "/contents"
+    if path ~= "" then api = api .. "/" .. Fonts.urlEncode(path) end
+    if branch then api = api .. "?ref=" .. branch end
+    local body, err = Fonts.http(api)
+    if not body then return nil, err end
+    local ok, list = pcall(function() return HttpService:JSONDecode(body) end)
+    if not ok or type(list) ~= "table" then return nil, "invalid response" end
+    if list.message then return nil, tostring(list.message) end
+    local out = {}
+    for _, item in ipairs(list) do
+        if item.type == "file" and item.download_url and Fonts.isFontName(item.name) then
+            out[#out + 1] = {name = item.name, urls = {item.download_url}}
+        end
+    end
+    return out
+end
+
+function Fonts.listViaJsd(user, repo, branch, path)
+    local branches = branch and {branch} or {"main", "master"}
+    local lastErr = "no response"
+    for _, br in ipairs(branches) do
+        local endpoints = {
+            "https://data.jsdelivr.com/v1/packages/gh/" .. user .. "/" .. repo .. "@" .. br .. "?structure=flat",
+            "https://data.jsdelivr.com/v1/package/gh/" .. user .. "/" .. repo .. "@" .. br .. "/flat",
+        }
+        for _, endpoint in ipairs(endpoints) do
+            local body, err = Fonts.http(endpoint)
+            if body then
+                local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
+                if ok and type(data) == "table" and type(data.files) == "table" then
+                    local prefix = (path ~= "") and ("/" .. path .. "/") or "/"
+                    local out = {}
+                    for _, f in ipairs(data.files) do
+                        local full = tostring(f.name)
+                        if full:sub(1, #prefix) == prefix then
+                            local rest = full:sub(#prefix + 1)
+                            if not rest:find("/", 1, true) and Fonts.isFontName(rest) then
+                                local enc = Fonts.urlEncode(full:sub(2))
+                                out[#out + 1] = {
+                                    name = rest,
+                                    urls = {
+                                        "https://raw.githubusercontent.com/" .. user .. "/" .. repo .. "/" .. br .. "/" .. enc,
+                                        "https://cdn.jsdelivr.net/gh/" .. user .. "/" .. repo .. "@" .. br .. "/" .. enc,
+                                    },
+                                }
+                            end
+                        end
+                    end
+                    if #out > 0 then return out end
+                    lastErr = "no .ttf/.otf in that folder"
+                else
+                    lastErr = "invalid response"
+                end
+            else
+                lastErr = err
+            end
+        end
+    end
+    return nil, lastErr
+end
+
+function Fonts.sync(progress)
+    local repoStr = (Fonts.REPO or ""):gsub("%s+", "")
+    if repoStr == "" then return true, 0, 0 end
+    if not Fonts.supported then return false, "executor has no file support" end
+    Fonts.setup()
+
+    local user, repo, branch, path = Fonts.parseRepo(repoStr)
+    if not user then return false, "bad repo format" end
+
+    local targets, apiErr = Fonts.listViaApi(user, repo, branch, path)
+    if not targets or #targets == 0 then
+        local jsTargets, jsErr = Fonts.listViaJsd(user, repo, branch, path)
+        if not jsTargets then
+            return false, "could not read repo (" .. tostring(apiErr or "no fonts") .. " | " .. tostring(jsErr) .. ")"
+        end
+        targets = jsTargets
+    end
+
+    local done, failed = 0, 0
+    for i, item in ipairs(targets) do
+        if progress then progress(i, #targets, item.name) end
+        local safeName = item.name:gsub("[^%w%._%-]", "_")
+        local okDl = false
+        for _, url in ipairs(item.urls) do
+            okDl = Fonts.download(url, safeName)
+            if okDl then break end
+        end
+        if okDl then done = done + 1 else failed = failed + 1 end
+    end
+    return true, done, failed
+end
+
+function Fonts.listFiles()
+    local files = {}
+    local ok, list = pcall(listfiles, Fonts.ROOT)
+    if not ok or type(list) ~= "table" then return files end
+    for _, path in ipairs(list) do
+        local p = tostring(path):gsub("\\", "/")
+        local name = p:match("([^/]+)$")
+        if name and Fonts.isFontName(name) then files[#files + 1] = name end
+    end
+    table.sort(files, function(a, b) return a:lower() < b:lower() end)
+    return files
+end
+
+function Fonts.build(fileName)
+    local ok, result = pcall(function()
+        local baseName = fileName:gsub("%.[^%.]+$", "")
+        local safeName = baseName:gsub("[^%w_%-]", "_")
+        local fontUri = Fonts.getAsset(Fonts.ROOT .. "/" .. fileName)
+        local jsonPath = Fonts.CACHE .. "/" .. safeName .. ".json"
+        writefile(jsonPath, HttpService:JSONEncode({
+            name = baseName,
+            faces = {{name = "Regular", weight = 400, style = "normal", assetId = fontUri}},
+        }))
+        return Font.new(Fonts.getAsset(jsonPath))
+    end)
+    if ok then return result end
+    return nil
+end
+
+function Fonts.reload(force)
+    if not Fonts.supported then return end
+    Fonts.setup()
+    if force then Fonts.faces = {} end
+    local list, byId = {}, {}
+    for _, file in ipairs(Fonts.listFiles()) do
+        local face = Fonts.faces[file] or Fonts.build(file)
+        if face then
+            Fonts.faces[file] = face
+            local entry = {id = file, name = Fonts.displayName(file), file = file, fontFace = face}
+            list[#list + 1] = entry
+            byId[file] = entry
+        end
+    end
+    Fonts.list, Fonts.byId = list, byId
+    if Fonts.onChange then pcall(Fonts.onChange) end
+end
+
+function Fonts.isProtected(inst)
+    if not inst or not inst.Parent then return true end
+    local p = inst
+    while p do
+        local n = p.Name
+        if n == "PrismaticHub" or n == "ClaudeMaxxing" or n == "TopBarApp" or n == "Chrome" or n == "UnibarLeftFrame"
+            or n == "UnibarRightFrame" or n == "InGameMenuInformational" or n == "CoreGuiTopBar"
+            or n == "ControlBar" or n == "TopBarFrame" or n == "RightIconsFrame" or n == "LeftIconsFrame" then
+            return true
+        end
+        p = p.Parent
+    end
+
+    local nameLower = inst.Name:lower()
+    if nameLower:find("icon") or nameLower:find("glyph") or nameLower:find("symbol")
+        or nameLower:find("vector") or nameLower:find("badge") or nameLower:find("dot")
+        or nameLower:find("avatar") or nameLower:find("thumb") or nameLower:find("arrow") then
+        return true
+    end
+
+    local txt = ""
+    pcall(function() txt = tostring(inst.Text or "") end)
+    if #txt == 0 then return false end
+
+    if txt:find("%-") and (
+        txt:find("arrow") or txt:find("dots") or txt:find("glass") or txt:find("speech")
+        or txt:find("bubble") or txt:find("circle") or txt:find("cross") or txt:find("settings")
+        or txt:find("flag") or txt:find("help") or txt:find("tilt") or txt:find("report")
+        or txt:find("camera") or txt:find("volume") or txt:find("mic") or txt:find("player")
+        or txt:find("heart") or txt:find("star") or txt:find("check") or txt:find("shield")
+        or txt:find("chevron") or txt:find("menu") or txt:find("close") or txt:find("search")
+    ) then
+        return true
+    end
+
+    if #txt <= 4 then
+        local b1 = string.byte(txt, 1) or 0
+        if b1 >= 0xE0 and b1 <= 0xF4 then return true end
+    end
+    return false
+end
+
+function Fonts.applyTo(inst, face)
+    if not (inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")) then return end
+    if Fonts.isProtected(inst) then return end
+    pcall(function()
+        local o = Fonts.originals[inst]
+        if o == nil then
+            o = {face = inst.FontFace, size = inst.TextSize, scaled = inst.TextScaled}
+            Fonts.originals[inst] = o
+        end
+        inst.FontFace = face
+        local mult = (S.fontSize or 100) / 100
+        if mult ~= 1 then
+            if inst.TextScaled then inst.TextScaled = false end
+            inst.TextSize = math.clamp(math.round(o.size * mult), 8, 80)
+        else
+            inst.TextScaled = o.scaled
+            inst.TextSize = o.size
+        end
+    end)
+end
+
+function Fonts.scan(face, token)
+    local roots = {}
+    local pg = player:FindFirstChild("PlayerGui")
+    if pg then roots[#roots + 1] = pg end
+    roots[#roots + 1] = CoreGui
+    roots[#roots + 1] = Workspace
+    local n = 0
+    for _, root in ipairs(roots) do
+        local ok, desc = pcall(function() return root:GetDescendants() end)
+        if ok then
+            for _, d in ipairs(desc) do
+                if token ~= Fonts.token or not alive then return end
+                Fonts.applyTo(d, face)
+                n = n + 1
+                if n % 300 == 0 then task.wait() end
+            end
+        end
+    end
+end
+
+function Fonts.stopHooks()
+    for _, c in ipairs(Fonts.hooks) do pcall(function() c:Disconnect() end) end
+    Fonts.hooks = {}
+end
+
+function Fonts.startHooks()
+    Fonts.stopHooks()
+    local function listen(root)
+        if not root then return end
+        local ok, conn = pcall(function()
+            return root.DescendantAdded:Connect(function(child)
+                if not Fonts.active or not Fonts.current then return end
+                local e = Fonts.byId[Fonts.current]
+                if e then Fonts.applyTo(child, e.fontFace) end
+            end)
+        end)
+        if ok and conn then Fonts.hooks[#Fonts.hooks + 1] = conn end
+    end
+    listen(player:FindFirstChild("PlayerGui"))
+    listen(CoreGui)
+    listen(Workspace)
+end
+
+function Fonts.enable(id)
+    local e = Fonts.byId[id]
+    if not e then return false end
+    Fonts.current, Fonts.active, Fonts.appliedFace = id, true, e.fontFace
+    Fonts.token = Fonts.token + 1
+    Fonts.startHooks()
+    task.spawn(Fonts.scan, e.fontFace, Fonts.token)
+    return true
+end
+
+function Fonts.rescan()
+    if not Fonts.active or not Fonts.current then return end
+    local e = Fonts.byId[Fonts.current]
+    if not e then return end
+    Fonts.token = Fonts.token + 1
+    task.spawn(Fonts.scan, e.fontFace, Fonts.token)
+end
+
+function Fonts.stop(restore)
+    Fonts.token = Fonts.token + 1
+    Fonts.active, Fonts.appliedFace = false, nil
+    Fonts.stopHooks()
+    if restore then
+        for inst, o in pairs(Fonts.originals) do
+            if inst.Parent then
+                pcall(function()
+                    inst.FontFace = o.face
+                    inst.TextSize = o.size
+                    inst.TextScaled = o.scaled
+                end)
+            end
+        end
+        Fonts.originals = {}
+    end
+end
+
+function Fonts.pick()
+    if S.fontSelected ~= "" and Fonts.byId[S.fontSelected] then return S.fontSelected end
+    local first = Fonts.list[1]
+    return first and first.id or nil
+end
+
+function Fonts.applyCurrent(force)
+    if not S.fontsEnabled then return end
+    local id = Fonts.pick()
+    if not id then return end
+    local e = Fonts.byId[id]
+    if not force and Fonts.active and Fonts.current == id and Fonts.appliedFace == e.fontFace then return end
+    if S.fontSelected ~= id then
+        S.fontSelected = id
+        saveSettings()
+    end
+    Fonts.enable(id)
+end
+
+function Fonts.runSync()
+    Fonts.setStatus("Connecting to GitHub...")
+    local ok, success, info, failed = pcall(Fonts.sync, function(i, total, name)
+        Fonts.setStatus("Downloading " .. i .. "/" .. total .. ": " .. Fonts.displayName(name))
+    end)
+    if not ok then return false, tostring(success) end
+    if success == true then return true, info, failed end
+    return false, tostring(info)
+end
+
+function Fonts.finishStatus(ok, a, b)
+    local count = #Fonts.list
+    if ok then
+        local msg = count .. " font(s) synced"
+        if b and b > 0 then msg = msg .. " (" .. b .. " failed)" end
+        Fonts.setStatus(msg)
+    else
+        Fonts.setStatus("Sync failed: " .. tostring(a) .. (count > 0 and " - using saved fonts" or ""))
+    end
+end
+
+function Fonts.restart()
+    if Fonts.busy then return Fonts.status end
+    Fonts.busy = true
+    Fonts.stop(true)
+    if not Fonts.supported then
+        Fonts.setStatus("Your executor has no file support")
+        Fonts.busy = false
+        return Fonts.status
+    end
+    local ok, a, b = Fonts.runSync()
+    Fonts.reload(true)
+    Fonts.applyCurrent(true)
+    Fonts.finishStatus(ok, a, b)
+    Fonts.busy = false
+    return Fonts.status
+end
+
+function Fonts.boot()
+    if Fonts.busy then return end
+    Fonts.busy = true
+    if not Fonts.supported then
+        Fonts.setStatus("Your executor has no file support")
+        Fonts.busy = false
+        return
+    end
+    Fonts.reload(false)
+    Fonts.applyCurrent(false)
+    local ok, a, b = Fonts.runSync()
+    if not alive then Fonts.busy = false return end
+    Fonts.reload(false)
+    Fonts.applyCurrent(false)
+    Fonts.finishStatus(ok, a, b)
+    Fonts.busy = false
+end
+
 
 -- =====================================================================
 -- UI (EgoUI): ventana, boton PULL flotante, estado, paginas
 -- =====================================================================
 local win = UI:CreateWindow({
-    Name = "PrismaticHub", Title = "PRISMATIC HUB",
-    Icon = 88681167082950, -- logo de Claude: solo en la isla / control rapido (la cabecera ya no lleva icono ni version)
-    Symbols = Symbols,     -- iconos de la barra lateral y de la barra de titulo
-    Config = S,
-    OnConfigChanged = saveSettings, -- EgoUI guarda solo despues de cada fila con Table + Key
-    Sound = playSound,              -- y hace el sonido: ON / OFF en toggles, CLICK en elecciones y teclas
-    IslandText = "Prismatic Hub", Footer = "",
+    Name = "PrismaticHub", Title = "PRISMATIC HUB", Subtitle = "v8.0 · iOS Edition", Logo = "P",
+    Icon = 88681167082950, -- logo de Claude (320x320): cabecera + isla
+    SpinIcon = 4,          -- segundos por vuelta completa del icono de la cabecera
+    SpinMode = "flip",     -- giro lateral (como una moneda); "roll" = giro plano de 360 grados
+    Config = S, OnConfigChanged = saveSettings,
+    IslandText = "Prismatic Hub", Footer = "Prismatic Hub v8.0",
 })
 local H = win.Helpers
 
@@ -3007,18 +3269,41 @@ end
 -- ---------------------------------------------------------------------
 -- MANUAL FLOATING PULL CIRCLE (funciona aunque S.enabled este apagado)
 -- ---------------------------------------------------------------------
--- Fase 3: el aspecto, el arrastre, el bloqueo de posicion y el limite de pantalla del boton PULL viven en EgoUI (win:AddFloatButton).
--- Aqui solo se dice que hacer al pulsarlo.
-local pullBtn = win:AddFloatButton({
-    Name = "PrismaticHubPull", Text = "PULL", Table = S,
-    KeyX = "manualPullPosX", KeyY = "manualPullPosY", KeySize = "manualPullSize",
-    KeyVisible = "manualPullVisible", KeyLocked = "manualPullLocked",
-    KeyAlpha = "buttonTransparency", KeyRound = "roundness",
-    OnTap = function() manualPullAction() end,
-})
+local pullCircle = H.create("TextButton", {
+    Name = "PrismaticHubPull",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(S.manualPullPosX, S.manualPullPosY),
+    Size = UDim2.fromOffset(S.manualPullSize, S.manualPullSize),
+    Text = "PULL",
+    Font = Enum.Font.GothamBold,
+    TextSize = 13,
+    AutoButtonColor = false,
+    BorderSizePixel = 0,
+    Visible = S.manualPullVisible,
+    Active = true,
+    ZIndex = 45,
+}, win.Gui)
+local pullCircleCorner = H.round(pullCircle, 999)
+H.bind(pullCircle, "BackgroundColor3", "accent")
+H.bind(pullCircle, "TextColor3", "onacc")
+local pullCircleStroke = H.create("UIStroke", {
+    Thickness = 2, Transparency = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+}, pullCircle)
+local function strokeColor() return S.manualPullLocked and H.T("fg") or H.T("sub") end
+H.bind(pullCircleStroke, "Color", strokeColor)
 
 local function applyManualPullStyle()
-    pullBtn.Apply()
+    pullCircle.Visible = S.manualPullVisible
+    pullCircle.Size = UDim2.fromOffset(S.manualPullSize, S.manualPullSize)
+    pullCircle.TextSize = math.clamp(math.floor(S.manualPullSize * 0.21), 10, 22)
+    pullCircle.BackgroundTransparency = math.clamp(S.buttonTransparency, 0, 0.92)
+    local maxR = math.floor(S.manualPullSize * 0.5)
+    pullCircleCorner.CornerRadius = UDim.new(0, math.clamp(math.floor(S.roundness or maxR), 0, maxR))
+    pullCircle.Position = UDim2.fromScale(
+        math.clamp(S.manualPullPosX, 0.05, 0.95),
+        math.clamp(S.manualPullPosY, 0.08, 0.92)
+    )
+    pullCircleStroke.Color = strokeColor() -- el borde NO sigue a Button Transparency
     Move.applyLockStyle() -- Button Transparency / Roundness tambien valen para el boton Lock
 end
 
@@ -3353,46 +3638,6 @@ do
         end
     end)
 
-    -- imagen del boton de abrir segun el tema: Icons/<Tema>.png del repo (Mint, Obsidian, Aurora, Amethyst, Rose, Frost, Void).
-    -- Solo se baja la del tema activo y se guarda en la carpeta PrismaticHub_Icons (getcustomasset necesita un archivo).
-    -- Si algo falla (sin red, sin soporte de archivos, imagen que falta) se queda la imagen por defecto y todo sigue funcionando.
-    do
-        local ga = (type(getcustomasset) == "function" and getcustomasset) or (type(getsynasset) == "function" and getsynasset) or nil
-        local ICON_DIR = "PrismaticHub_Icons"
-        local assets = {}
-        local function fetchIcon(theme)
-            if assets[theme] then return assets[theme] end
-            if not (ga and type(writefile) == "function" and type(makefolder) == "function" and type(isfolder) == "function") then return nil end
-            local body
-            for _, base in ipairs(REPO_BASES) do
-                local ok, res = pcall(function() return game:HttpGet(base .. "Icons/" .. theme .. ".png") end)
-                if ok and type(res) == "string" and #res > 1000 and res:sub(2, 4) == "PNG" then body = res break end
-            end
-            if not body then return nil end
-            local ok, url = pcall(function()
-                if not isfolder(ICON_DIR) then makefolder(ICON_DIR) end
-                local path = ICON_DIR .. "/" .. theme .. ".png"
-                writefile(path, body)
-                return ga(path)
-            end)
-            if ok and type(url) == "string" and url ~= "" then
-                assets[theme] = url
-                return url
-            end
-            return nil
-        end
-        local function applyThemeIcon()
-            local theme = S.Theme
-            task.spawn(function()
-                local url = fetchIcon(theme)
-                -- si mientras bajaba cambiaste otra vez de tema, no pisa la imagen del tema nuevo
-                if url and alive and openBtn.Parent and S.Theme == theme then openBtn.Image = url end
-            end)
-        end
-        applyThemeIcon()
-        win:OnTheme(applyThemeIcon)
-    end
-
     makeDraggable(dcBtn, "dcButtonPosX", "dcButtonPosY", "dcButtonLocked", "dcButtonSize", function()
         pcall(Move.dashCancelMode, S.dcMode)
         playSound("CLICK")
@@ -3449,13 +3694,10 @@ do
             if not fn then return nil end
             local ok, mod = pcall(fn)
             if not ok or type(mod) ~= "table" or mod.API ~= cfg.api or type(mod.build) ~= "function" then return nil end
-            local env = {
+            local okb, built = pcall(mod.build, {
                 S = S, Players = Players, RunService = RunService, UserInputService = UserInputService, notify = notify,
                 getRoot = getRoot, isAlive = function() return alive end,
-                saveSettings = saveSettings, httpRequest = httpRequest,
-            }
-            for k, v in pairs(cfg.extra or {}) do env[k] = v end -- datos propios de cada modulo (p. ej. la tabla Fonts)
-            local okb, built = pcall(mod.build, env)
+            })
             return okb and built or nil
         end
 
@@ -3495,9 +3737,6 @@ do
             if engine then pcall(engine.stop) end
         end
 
-        -- el motor ya descargado (nil mientras se descarga o si fallo): lo usa Pull Detection para llamar a check()
-        function obj.get() return engine end
-
         return obj
     end
 end
@@ -3512,39 +3751,6 @@ local AutoDash = Remote.make({
     label = "Auto Dash", api = 1, minSize = 500,
     files = {"AutoDash.lua"},
     wanted = function() return S.autoDash or S.autoJump end,
-})
--- AbsoluteSync.lua: se descarga al arrancar si Absolute Sync esta encendido (por defecto si) y muestra "Absolute Sync Loaded"
-local AbsoluteSync = Remote.make({
-    label = "Absolute Sync", api = 1, minSize = 2000,
-    files = {"AbsoluteSync.lua"},
-    wanted = function() return S.absSync end,
-})
--- Hitbox.lua: colliders invisibles en los demas jugadores. Se descarga al arrancar si Hitbox esta encendido (por defecto si)
--- PullDetect.lua: deteccion del pull (trayectoria + barrido). Si el modo es Facing no se descarga; si falla se usa Facing de respaldo
-PullDetect = Remote.make({
-    label = "Pull Detection", api = 1, minSize = 1500,
-    files = {"PullDetect.lua"},
-    wanted = function() return S.detectMode ~= "Facing" end,
-    extra = {getTargetPosition = getTargetPosition, getDashVelocity = function() return dashVelocity end},
-})
-local HitboxMod = Remote.make({
-    label = "Hitbox", api = 1, minSize = 1500,
-    files = {"Hitbox.lua"},
-    wanted = function() return S.hitbox end,
-})
--- Cosmetics.lua: Headless / Korblox. Se descarga al arrancar si ya estaban encendidos o en cuanto enciendes uno
-local Cosmetics = Remote.make({
-    label = "Cosmetics", api = 1, minSize = 500,
-    files = {"Cosmetics.lua"},
-    wanted = function() return S.headless or S.korblox end,
-})
--- Fonts.lua: motor de fuentes. Se descarga al arrancar si Enable Fonts esta encendido o en cuanto lo enciendes.
--- Si no se puede descargar sale un aviso y todo lo demas sigue funcionando.
-local FontsMod = Remote.make({
-    label = "Fonts", api = 1, minSize = 3000,
-    files = {"Fonts.lua"},
-    wanted = function() return S.fontsEnabled end,
-    extra = {Fonts = Fonts},
 })
 
 -- ---------------------------------------------------------------------
@@ -3579,7 +3785,7 @@ task.spawn(function()
                 fpsConn = RunService.RenderStepped:Connect(function() frames += 1 end)
             else
                 local ok, ping = pcall(function() return math.round(player:GetNetworkPing() * 1000) end)
-                win:SetFooter(string.format("%s ms · %d fps", ok and tostring(ping) or "--", frames))
+                win:SetFooter(string.format("Prismatic Hub v8.0\n%s ms · %d fps", ok and tostring(ping) or "--", frames))
                 frames = 0
             end
         else
@@ -3598,8 +3804,9 @@ local function unload()
     stopPull(false)
     stopDiag()
     if S.fpsBoost then setFpsBoost(false) end
-    Cosmetics.stop()
-    FontsMod.stop()
+    setHeadless(false)
+    setKorblox(false)
+    Fonts.stop(true)
     Dbg.setEnabled(false)
     Ghost.stop()
     PingPred.stop()
@@ -3610,10 +3817,8 @@ local function unload()
     env.__PrismaticHubUnload = nil
     pcall(AutoBlock.stop)
     pcall(AutoDash.stop)
-    pcall(AbsoluteSync.stop)
-    pcall(HitboxMod.stop)
-    pcall(PullDetect.stop)
     pcall(Move.unload)
+    pcall(function() pullCircle:Destroy() end)
     pcall(function() win:Destroy() end)
 end
 env.__PrismaticHubUnload = unload
@@ -3647,22 +3852,44 @@ local CURVE_INFO = {
     ["Expo"] = "<b>Expo</b>: explosive start and a hard stop at the end. The most aggressive.",
 }
 
--- Fase 2: EgoUI guarda los ajustes, hace el sonido y formatea los valores; aqui cada opcion es una linea.
-local function tog(title, key, after) return {Type = "Toggle", Title = title, Table = S, Key = key, Callback = after} end
-local function sld(title, key, min, max, step, fmt, after)
-    return {Type = "Slider", Title = title, Table = S, Key = key, Min = min, Max = max, Step = step, Format = fmt, Callback = after}
+local function tog(title, key, after)
+    return {Type = "Toggle", Title = title, Table = S, Key = key, Callback = function(v)
+        playSound(v and "ON" or "OFF")
+        if after then after(v) end
+        saveSettings()
+    end}
 end
-local function pick(title, key, options, after) return {Type = "Choice", Title = title, Table = S, Key = key, Options = options, Callback = after} end
+local function sld(title, key, min, max, step, fmt, after)
+    return {Type = "Slider", Title = title, Table = S, Key = key, Min = min, Max = max, Step = step, Format = fmt,
+        Callback = function(v)
+            if after then after(v) end
+            saveSettings()
+        end}
+end
+local function pick(title, key, options, after)
+    return {Type = "Choice", Title = title, Table = S, Key = key, Options = options, Callback = function(v)
+        playSound("CLICK")
+        if after then after(v) end
+        saveSettings()
+    end}
+end
 -- Multi-select: varias opciones a la vez; el valor es un set {Opcion = true} (siempre queda al menos una)
-local function pickMulti(title, key, options, after) return {Type = "Choice", Multi = true, Title = title, Table = S, Key = key, Options = options, Callback = after} end
-local function keybind(title, field, prefix) return {Type = "Keybind", Title = title, Prefix = prefix, Table = S, Key = field} end
+local function pickMulti(title, key, options, after)
+    return {Type = "Choice", Multi = true, Title = title, Table = S, Key = key, Options = options, Callback = function(v)
+        playSound("CLICK")
+        if after then after(v) end
+        saveSettings()
+    end}
+end
+local function keybind(title, field, prefix)
+    return {Type = "Keybind", Title = title, Prefix = prefix, Table = S, Key = field, Callback = function() saveSettings() end}
+end
 
 -- ---------------------------------------------------------------------
 -- MAIN
 -- ---------------------------------------------------------------------
-local tabMain = win:AddTab("Combat", {Section = "Gameplay", Icon = "bolt"})
+local tabMain = win:AddTab("Main")
 tabMain:Build({
-    {Type = "SubTab", Title = "Pull"},
     {Type = "Info", Height = 64, Text = "by Javier", TextSize = 30, Bold = true, Align = "Center", Color = "accent"}, -- banner (inicio de Main)
     {Type = "Section", Title = "Control"},
     tog("Pull", "enabled", function(v)
@@ -3671,8 +3898,8 @@ tabMain:Build({
         notify("Prismatic Hub", v and "Pull module active" or "Pull module standby")
     end),
     tog("Dash Cancel", "dashCancel"),
-    desc(pick("Mode", "mode", {"Magnetic V1", "Magnetic V2", "Magnetic V3", "Magnetic V4", "Magnetic V5", "Magnetic V6", "Magnetic V7"}, function(v) notify("Mode", "Movement set to " .. v) end),
-        "V1 = AssemblyLinearVelocity each frame (direct). V2 = LinearVelocity (firmer). V3 = VectorForce (a force instead of a fixed velocity: softer on the Humanoid). V4 = SpringConstraint (a spring drags you after an invisible anchor: weight and a little bounce). V5 = LineForce (a magnet-like force along a line: you can drift sideways). V6 = RopeConstraint (a winch reels you in on a rope tied to the target, like a hook). V7 = the dash's own curve: keeps your dash speed, points it at the target and adds Pull Speed on top, then brakes with the dash's stepped decay (no Dash Profile). See Settings > Sync."),
+    desc(pick("Mode", "mode", {"Magnetic V1", "Magnetic V2", "Magnetic V3", "Magnetic V4", "Magnetic V5", "Magnetic V6"}, function(v) notify("Mode", "Movement set to " .. v) end),
+        "V1 = AssemblyLinearVelocity each frame (direct). V2 = LinearVelocity (firmer). V3 = VectorForce (a force instead of a fixed velocity: softer on the Humanoid). V4 = SpringConstraint (a spring drags you after an invisible anchor: weight and a little bounce). V5 = LineForce (a magnet-like force along a line: you can drift sideways). V6 = RopeConstraint (a winch reels you in on a rope tied to the target, like a hook)."),
     desc(sld("V3 Responsiveness", "v3Responsiveness", 5, 200, 5, function(v) return tostring(math.floor(v + 0.5)) end),
         "Magnetic V3 only. How fast the force matches the target speed. Higher = snappier, lower = softer."),
     desc(sld("V4 Stiffness", "v4Stiffness", 5, 120, 5, function(v) return tostring(math.floor(v + 0.5)) end),
@@ -3708,7 +3935,6 @@ tabMain:Build({
     end),
     sld("Ping Comp Amount", "pingCompAmount", 0, 150, 10, pct, function(v) PingPred.setCompFactor(0.7 * v / 100) end),
 
-    {Type = "SubTab", Title = "Motion"},
     {Type = "Section", Title = "Motion"},
     tog("Deceleration", "deceleration"),
     tog("Smooth", "smooth"),
@@ -3738,7 +3964,6 @@ tabMain:Build({
         "Shape of the launch and braking (needs Smooth ON)."),
     {Type = "Info", Height = 54, Text = function() return CURVE_INFO[S.curve] or CURVE_INFO["In-Out"] end},
 
-    {Type = "SubTab", Title = "Magnet"},
     {Type = "Section", Title = "Magnet"},
     desc(tog("Magnet Blend", "magnetBlend"), "Eases your speed into the pull. Off = raw speed."),
     desc(sld("Blend Strength", "magnetSmooth", 10, 100, 5, pct), "How fast your speed follows the pull."),
@@ -3748,7 +3973,6 @@ tabMain:Build({
     tog("Platform", "platform"),
     sld("Platform -Y", "platformY", 0, 10, 0.1, function(v) return v > 0 and string.format("-%.1f studs", v) or "0.0 studs" end),
 
-    {Type = "SubTab", Title = "Finish"},
     {Type = "Section", Title = "End of Pull"},
     tog("Instant Stop", "instantStop"),
     desc(tog("Zero Velocity On Snap", "snapZeroVel"), "Snap in range: stop dead. Else: kill dash."),
@@ -3765,15 +3989,11 @@ tabMain:Build({
     desc(sld("Extra Jumps", "frogJumps", 1, 4, 1, function(v) return tostring(math.floor(v + 0.5)) end), "Mid-air jumps allowed inside the window."),
     desc(sld("Jump Power", "frogPower", 0.5, 2, 0.05, function(v) return pct(v * 100) end), "Strength of each frog jump."),
 
-    {Type = "SubTab", Title = "Tuning"},
     {Type = "Section", Title = "Tuning"},
     sld("Max Range", "range", 1, 20, 0.5, studs),
     sld("Pull Speed", "pullSpeed", 40, 400, 5, function(v) return tostring(v) end),
     desc(sld("Anti-Gravity", "antiGravity", 0, 100, 5, pct), "Cancels gravity while pulling. 0% = off."),
     desc(tog("Freeze -Y", "freezeDown"), "While pulling you can't go down, only up. Forces Anti-Gravity to 100%."),
-    desc(tog("Vertical Impulse", "vImpulse"), "Upward impulses every physics step keep you from sinking during the pull. Replaces the Anti-Gravity force while ON."),
-    desc(sld("Impulse Strength", "vImpulsePower", 0, 100, 5, pct), "How much of the fall each impulse cancels. 100% = you never sink."),
-    desc(sld("Impulse Lift", "vImpulseLift", 0, 20, 0.5, function(v) return string.format("%.1f studs/s", v) end), "Holds a slow upward speed during the pull. 0 = just keeps your height."),
     sld("Pull Duration", "pullDuration", 0.1, 3, 0.01, secs),
     sld("Noclip Extra Time", "noclipExtra", 0, 1, 0.01, secs),
     sld("Height Clearance", "heightClearance", 0, 4, 0.1, studs),
@@ -3782,16 +4002,8 @@ tabMain:Build({
     sld("Window Start", "windowStart", 0, 0.76, 0.01, secs),
     sld("Window End", "windowEnd", 0.1, 1.5, 0.01, secs),
     sld("Stick Distance", "stickDistance", 1, 20, 0.5, studs),
-    desc(sld("Check Length", "checkLength", 0.2, 10, 0.1, studs), "Facing mode only."),
-    desc(sld("Check Width", "checkWidth", 1, 15, 0.5, studs), "Facing mode only."),
-
-    {Type = "Section", Title = "Pull Detection"},
-    {Type = "Info", Height = 78, Text = "<b>Trajectory</b> predicts the closest point between you and the target. <b>Sweep</b> casts a box along your dash so a fast dash can't skip over them. <b>Facing</b> is the old box in front of you."},
-    desc(pick("Detection Mode", "detectMode", {"Facing", "Trajectory", "Sweep", "Trajectory + Sweep"}, function() PullDetect.sync() end),
-        "When the pull starts after the dash. Facing = old behavior."),
-    desc(sld("Hit Reach", "pdReach", 0.5, 10, 0.1, studs), "How close the closest point must be to count as a hit."),
-    desc(sld("Look Ahead", "pdLead", 0, 0.3, 0.01, secs), "Fires this much before the closest point to cover network delay. Also the sweep length."),
-    desc(sld("Sweep Width", "pdSweepWidth", 1, 10, 0.5, studs), "Width of the box cast along your dash."),
+    sld("Check Length", "checkLength", 0.2, 10, 0.1, studs),
+    sld("Check Width", "checkWidth", 1, 15, 0.5, studs),
 
     {Type = "Info", Height = 64, Text = "by Javier", TextSize = 30, Bold = true, Align = "Center", Color = "accent"}, -- banner (final de Main)
 })
@@ -3802,7 +4014,7 @@ tabMain:Build({
 -- ---------------------------------------------------------------------
 -- LOCK-ON (de Ego Dash Hub; sin Lock Duration)
 -- ---------------------------------------------------------------------
-local tabLock = win:AddTab("Targeting", {Section = "Gameplay", Icon = "scope"})
+local tabLock = win:AddTab("Lock-On")
 tabLock:Build({
     {Type = "Section", Title = "After-Dash Lock-On"},
     {Type = "Info", Height = 58, Text = "Lock-on only turns your <b>character</b> to face the target. Your camera is never moved, rotated or changed."},
@@ -3821,7 +4033,7 @@ tabLock:Build({
 -- ---------------------------------------------------------------------
 -- AUTO BLOCK (logica de "The Very Convenient Open Source Auto Block", de Ayer @aristooey)
 -- ---------------------------------------------------------------------
-local tabBlock = win:AddTab("Defense", {Section = "Gameplay", Icon = "shield"})
+local tabBlock = win:AddTab("Auto Block")
 tabBlock:Build({
     {Type = "Section", Title = "Auto Block"},
     {Type = "Info", Height = 78, Text = "Reads enemy attack animations and holds your block key (F) at the right moment. Made for The Strongest Battlegrounds. Based on the open source Auto Block by Ayer (@aristooey)."},
@@ -3848,7 +4060,7 @@ tabBlock:Build({
     desc(tog("Network Flags", "abNetFlags", function() AutoBlock.sync() end), "Faster physics sending while Auto Block is on."),
 })
 
-local tabAutoDash = win:AddTab("Automation", {Section = "Gameplay", Icon = "sparkles"})
+local tabAutoDash = win:AddTab("Auto Dash")
 tabAutoDash:Build({
     {Type = "Section", Title = "Uppercut Dash"},
     {Type = "Info", Height = 58, Text = "When your <b>uppercut</b> animation plays, the dash remote fires by itself after the delay you choose."},
@@ -3860,27 +4072,10 @@ tabAutoDash:Build({
     desc(tog("Auto Jump", "autoJump", function(v) AutoDash.sync() notify("Auto Jump", v and "Auto Jump ON" or "Auto Jump OFF") end), "Also jumps right after an uppercut."),
     desc(sld("Jump Delay", "autoJumpDelay", 0, 1, 0.01, function(v) return v <= 0 and "Instant" or secs(v) end), "Wait after the uppercut is detected. 0 = instant."),
     desc(sld("Auto Jump Power", "autoJumpPower", 10, 200, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end), "How hard the auto jump launches you up. 50 = a normal Roblox jump."),
-
-    {Type = "Section", Title = "Absolute Sync"},
-    {Type = "Info", Height = 58, Text = "Moves your character a little ahead of your real position based on your <b>ping</b> and your speed, and stops it at walls."},
-    desc(tog("Absolute Sync", "absSync", function(v)
-        AbsoluteSync.sync()
-        notify("Absolute Sync", v and "Absolute Sync ON" or "Absolute Sync OFF")
-    end), "Loads on start. Turn it off to remove the lead completely."),
-    desc(sld("Sync Horizontal", "absSyncXZ", 0, 3, 0.05, function(v) return string.format("x%.2f", v) end), "How far ahead you are moved sideways. 1 = your ping."),
-    desc(sld("Sync Vertical", "absSyncY", 0, 3, 0.05, function(v) return string.format("x%.2f", v) end), "Same, for jumping and falling."),
-    desc(sld("Sync Smoothness", "absSyncLerp", 0.01, 1, 0.01, function(v) return string.format("%.2f", v) end), "Low = smoother, high = reacts faster."),
-
-    {Type = "Section", Title = "Hitbox"},
-    desc(tog("Hitbox", "hitbox", function(v)
-        HitboxMod.sync()
-        notify("Hitbox", v and "Hitbox ON" or "Hitbox OFF")
-    end), "Invisible colliders on the other players (client side). Loads on start."),
 })
 
-local tabVisuals = win:AddTab("Visuals", {Section = "Extras", Icon = "eye"})
+local tabVisuals = win:AddTab("Visuals")
 tabVisuals:Build({
-    {Type = "SubTab", Title = "Buttons"},
     {Type = "Section", Title = "Manual Pull"},
     tog("Manual Pull", "manualPullVisible", applyManualPullStyle),
     tog("Lock Pull Pos", "manualPullLocked", applyManualPullStyle),
@@ -3964,20 +4159,16 @@ function MSV4.load()
 end
 
 tabVisuals:Build({
-    {Type = "SubTab", Title = "Masterstrap"},
     {Type = "Section", Title = "Masterstrap"},
     {Type = "Button", Title = "Load V4", Desc = "Copies the FFlags and loads the V4 loader.", Label = "LOAD", Callback = function() MSV4.load() end},
 
-    {Type = "SubTab", Title = "Fonts"},
     {Type = "Section", Title = "Fonts"},
     tog("Enable Fonts", "fontsEnabled", function(v)
         if v then
-            Fonts.status = "Loading fonts..."
-            FontsMod.sync() -- descarga el modulo la primera vez; despues solo reaplica
+            Fonts.applyCurrent(true)
+            if not Fonts.active then notify("Fonts", "No fonts available yet") end
         else
             Fonts.stop(true)
-            Fonts.status = "Off. Turn on Enable Fonts to load them."
-            if Fonts.statusLabel and Fonts.statusLabel.Parent then Fonts.statusLabel.Text = Fonts.status end
         end
         for _, fn in ipairs(Fonts.rowRefreshers) do fn() end
     end),
@@ -3991,16 +4182,14 @@ tabVisuals:Build({
         end},
 })
 
-local visFonts = tabVisuals:SubTab("Fonts") -- las filas de fuentes que siguen van a esta sub-pestana
-
 -- linea de estado del motor de fuentes (Fonts.statusLabel lo actualiza el motor)
-visFonts:Custom(30, function(row, h)
-    local l = h.text(row, Fonts.status, 11, "sub")
+tabVisuals:Custom(30, function(row, h)
+    local l = h.text(row, Fonts.status ~= "" and Fonts.status or "Loading fonts...", 11, "sub")
     l.Position, l.Size = UDim2.fromOffset(14, 0), UDim2.new(1, -28, 1, 0)
     Fonts.statusLabel = l
 end)
 
-visFonts:Build({
+tabVisuals:Build({
     {Type = "Button", Title = "Restart Font", Label = "RESTART", Callback = function()
         playSound("CLICK")
         task.spawn(function()
@@ -4025,7 +4214,7 @@ visFonts:Build({
 -- lista de fuentes: filas dinamicas al final de la pagina (se reconstruyen cuando cambia la lista)
 local fontRows = {}
 local function fontRow(entry)
-    local row = visFonts:Custom(46, function(row, h)
+    local row = tabVisuals:Custom(46, function(row, h)
         local name = h.text(row, entry.name, 15, "fg")
         name.Position, name.Size = UDim2.fromOffset(14, 0), UDim2.new(1, -48, 1, 0)
         pcall(function() name.FontFace = entry.fontFace end)
@@ -4070,12 +4259,12 @@ end
 -- ---------------------------------------------------------------------
 -- FUN: avatar (Headless / Korblox) + boton Dash Cancel
 -- ---------------------------------------------------------------------
-local tabFun = win:AddTab("Fun", {Section = "Extras", Icon = "gamecontroller"})
+local tabFun = win:AddTab("Fun")
 tabFun:Build({
     {Type = "Section", Title = "Avatar (client-side)"},
-    tog("Headless", "headless", function() Cosmetics.sync() end),
+    tog("Headless", "headless", setHeadless),
     tog("Korblox", "korblox", function(v)
-        Cosmetics.sync()
+        setKorblox(v)
         if v then
             pcall(function()
                 StarterGui:SetCore("SendNotification", {Title = "Korblox", Text = "Credit: ozashub / Boog X", Duration = 4})
@@ -4097,9 +4286,8 @@ tabFun:Build({
 -- ---------------------------------------------------------------------
 -- SETTINGS
 -- ---------------------------------------------------------------------
-local tabSettings = win:AddTab("Settings", {Section = "System", Icon = "gearshape"})
+local tabSettings = win:AddTab("Settings")
 tabSettings:Build({
-    {Type = "SubTab", Title = "General"},
     {Type = "Section", Title = "Language"},
     desc(pick("Language", "language", {"English", "Spanish"}, function()
         I18N.apply()
@@ -4109,11 +4297,6 @@ tabSettings:Build({
     {Type = "Section", Title = "Feedback"},
     pick("Sound", "audio", {"Cybernetic", "Vintage", "Silent"}),
 
-    {Type = "Section", Title = "Magnetic V7"},
-    desc(tog("Sync", "v7Sync", function(v) notify("Sync", v and "Sync ON" or "Sync OFF") end),
-        "Magnetic V7 only. ON = locked to the dash clock: your dash speed is read from the dash curve at the moment of the pull and the decay steps follow the dash ticks. OFF = uses the speed you have at the pull and counts its own steps from there."),
-
-    {Type = "SubTab", Title = "Noclip"},
     {Type = "Section", Title = "Noclip Parts"},
     desc(pick("Noclip Method", "noclipMethod", {"NoCollisionConstraint", "CanCollide"}),
         "NoCollisionConstraint: you only stop colliding with your target (floor and walls stay solid). CanCollide: the chosen parts go through everything while pulling (the old way)."),
@@ -4125,7 +4308,6 @@ tabSettings:Build({
     tog("Legs", "noclipLegs"),
     tog("Accessories", "noclipAccessories"),
 
-    {Type = "SubTab", Title = "Controls"},
     {Type = "Section", Title = "Open Button"},
     desc(sld("Open Button Size", "openBtnSize", 40, 100, 2, px, function() Move.applyFunStyle() end), "The image button that opens and closes this panel."),
     tog("Lock Open Button Pos", "openBtnLocked"),
@@ -4137,7 +4319,6 @@ tabSettings:Build({
     keybind("Cancel Dash", "cancelKey"),
     keybind("Lock-On", "lockKey"),
 
-    {Type = "SubTab", Title = "Debug"},
     {Type = "Section", Title = "Debug"},
     {Type = "Toggle", Title = "Log parts on pull",
         Get = function() return Dbg.on end,
@@ -4158,7 +4339,7 @@ tabSettings:Build({
 })
 
 -- Theme / transparencia / blur / escala / isla / notificaciones (pestana integrada de la lib)
-win:AddAppearanceTab("Appearance", {Section = "System", Icon = "paintpalette"})
+win:AddAppearanceTab("Appearance")
 
 -- ---------------------------------------------------------------------
 -- ISLA: halo que late durante el pull + control rapido (presets e interruptores). Se ve al tocar la isla.
@@ -4264,6 +4445,51 @@ task.spawn(function()
     end
 end)
 
+local circleDragging, circleMoved, circleDragStart, circleStartScale = false, false, nil, nil
+
+pullCircle.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        circleMoved = false
+        circleDragStart = input.Position
+        circleStartScale = Vector2.new(S.manualPullPosX, S.manualPullPosY)
+        circleDragging = not S.manualPullLocked
+    end
+end)
+
+pullCircle.MouseButton1Click:Connect(function()
+    if not circleMoved then
+        manualPullAction()
+        playSound("CLICK")
+    end
+end)
+
+track(UserInputService.InputChanged:Connect(function(input)
+    local t = input.UserInputType
+    if t ~= Enum.UserInputType.MouseMovement and t ~= Enum.UserInputType.Touch then return end
+    if circleDragging and circleDragStart and circleStartScale then
+        local deltaPx = input.Position - circleDragStart
+        if deltaPx.Magnitude > 6 then
+            circleMoved = true
+        end
+        local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+        local nx = math.clamp(circleStartScale.X + (deltaPx.X / math.max(vp.X, 1)), 0.05, 0.95)
+        local ny = math.clamp(circleStartScale.Y + (deltaPx.Y / math.max(vp.Y, 1)), 0.08, 0.92)
+        S.manualPullPosX = nx
+        S.manualPullPosY = ny
+        pullCircle.Position = UDim2.fromScale(nx, ny)
+    end
+end))
+
+track(UserInputService.InputEnded:Connect(function(input)
+    local t = input.UserInputType
+    if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+        if circleDragging and circleMoved then
+            saveSettings()
+        end
+        circleDragging, circleDragStart, circleStartScale = false, nil, nil
+    end
+end))
+
 local function ctrlDown()
     return UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)
 end
@@ -4305,7 +4531,13 @@ track(UserInputService.InputBegan:Connect(function(input, gpe)
 end))
 
 track(player.CharacterAdded:Connect(function(char)
-    bindCharacter(char) -- Cosmetics.lua se reaplica solo al reaparecer
+    bindCharacter(char)
+    if S.headless or S.korblox then
+        task.wait(0.8)
+        if not alive then return end
+        if S.headless then setHeadless(true) end
+        if S.korblox then setKorblox(true) end
+    end
 end))
 
 -- =====================================================================
@@ -4313,11 +4545,10 @@ end))
 -- =====================================================================
 bindCharacter(player.Character or player.CharacterAdded:Wait())
 refreshAll()
-Cosmetics.sync() -- solo descarga el modulo si Headless o Korblox estaban encendidos
 notify("Prismatic Hub", "Loaded and ready", {Kind = "success"})
 
 -- Fonts: auto-load on script start (applies saved/first font, syncs GitHub)
-FontsMod.sync() -- solo descarga el modulo si Enable Fonts estaba encendido
+task.spawn(Fonts.boot)
 Ghost.start()
 
 -- Ping prediction: aplica los ajustes guardados y arranca el motor si está activado
@@ -4327,6 +4558,3 @@ if S.pingComp then PingPred.start() end
 -- Auto Block: si estaba activado en la sesion anterior, arranca ahora (en otro hilo: espera a que exista Workspace.Live)
 task.spawn(AutoBlock.sync)
 task.spawn(AutoDash.sync)
-task.spawn(AbsoluteSync.sync) -- Absolute Sync: carga al arrancar y avisa "Absolute Sync Loaded"
-task.spawn(HitboxMod.sync)    -- Hitbox: carga al arrancar
-task.spawn(PullDetect.sync)   -- Pull Detection: baja el modulo si el modo no es Facing

@@ -25,9 +25,8 @@ return {
         local lastDash, lastUpper = -1e9, -1e9
         local running = false
         local conns = {}
-        local animConn, animator, hookedChar
-        local seen, spare = {}, {}                          -- dos tablas que se intercambian cada frame (antes: una nueva por frame)
-        local isUpper = setmetatable({}, {__mode = "k"})    -- pista -> si es el uppercut (el string.find se hace una vez por pista)
+        local animConn, animator
+        local seen = {}
         local api = {}
 
         -- el remoto que usa CharacterHandler.Client para las teclas: Character.Communicate (RemoteEvent)
@@ -96,11 +95,8 @@ return {
         -- cada frame se miran las pistas que suenan en tu Animator (una pista cuenta una vez cada vez que EMPIEZA a sonar).
         local function hookAnimator()
             local ch = player.Character
-            -- camino rapido: mismo personaje y el Animator sigue vivo -> sin buscar Humanoid / Animator en cada frame
-            if ch and ch == hookedChar and animator and animator.Parent then return animator end
             local hum = ch and ch:FindFirstChildOfClass("Humanoid")
             local an = hum and hum:FindFirstChildOfClass("Animator")
-            hookedChar = an and ch or nil
             if an == animator then return an end
             if animConn then animConn:Disconnect() animConn = nil end
             animator = an
@@ -115,26 +111,19 @@ return {
 
         local function poll()
             if not (S.autoDash or S.autoJump) then
-                if next(seen) then table.clear(seen) end
+                if next(seen) then seen = {} end
                 return
             end
             local an = hookAnimator()
             if not an then return end
-            local nowSet, fresh = spare, false
-            table.clear(nowSet)
+            local nowSet, fresh = {}, false
             for _, tr in ipairs(an:GetPlayingAnimationTracks()) do
-                local match = isUpper[tr]
-                if match == nil then
-                    local id = tr.Animation and tr.Animation.AnimationId or ""
-                    match = string.find(id, ANIM, 1, true) ~= nil
-                    isUpper[tr] = match
-                end
-                if match then
+                local id = tr.Animation and tr.Animation.AnimationId or ""
+                if string.find(id, ANIM, 1, true) then
                     nowSet[tr] = true
                     if not seen[tr] then fresh = true end
                 end
             end
-            spare = seen
             seen = nowSet
             if fresh then onUppercut() end
         end
@@ -145,7 +134,6 @@ return {
             table.clear(conns)
             if animConn then animConn:Disconnect() animConn = nil end
             animator = nil
-            hookedChar = nil
             seen = {}
         end
 

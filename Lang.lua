@@ -12,12 +12,6 @@ local M = {API = 1}
 
 
 M.ES = {
-    -- Barra lateral (secciones / pestanas / sub-pestanas)
-    ["Gameplay"] = "Juego", ["Extras"] = "Extras", ["System"] = "Sistema",
-    ["Combat"] = "Combate", ["Targeting"] = "Objetivo", ["Defense"] = "Defensa", ["Automation"] = "Automático",
-    ["Visuals"] = "Visuales", ["Settings"] = "Ajustes", ["Appearance"] = "Apariencia",
-    ["Pull"] = "Pull", ["Finish"] = "Final", ["Tuning"] = "Ajuste fino", ["Buttons"] = "Botones",
-    ["General"] = "General", ["Noclip"] = "Noclip", ["Controls"] = "Controles", ["Debug"] = "Depuración",
     -- Dash Profile / Auto Dash / isla
     ["Auto Dash"] = "Auto Dash", ["Uppercut Dash"] = "Dash tras uppercut", ["Auto Jump"] = "Auto salto",
     ["When your <b>uppercut</b> animation plays, the dash remote fires by itself after the delay you choose."] = "Cuando suena tu animación de <b>uppercut</b>, el remoto del dash se dispara solo tras el delay que elijas.",
@@ -26,27 +20,6 @@ M.ES = {
     ["Auto Jump Power"] = "Poder del auto salto", ["How hard the auto jump launches you up. 50 = a normal Roblox jump."] = "Con qué fuerza te lanza hacia arriba el auto salto. 50 = un salto normal de Roblox.",
     ["Dash Cooldown"] = "Cooldown del dash", ["Wait this long before it can dash again. 0 to 7 s."] = "Espera este tiempo antes de poder volver a hacer dash. De 0 a 7 s.",
     ["Also jumps right after an uppercut."] = "También salta justo después de un uppercut.", ["Jump Delay"] = "Delay del salto",
-    -- Vertical Impulse
-    ["Vertical Impulse"] = "Impulso vertical", ["Impulse Strength"] = "Fuerza del impulso", ["Impulse Lift"] = "Elevación del impulso",
-    ["Upward impulses every physics step keep you from sinking during the pull. Replaces the Anti-Gravity force while ON."] = "Impulsos hacia arriba en cada paso de física evitan que te hundas durante el pull. Reemplaza la fuerza de Anti-gravedad mientras está ON.",
-    ["How much of the fall each impulse cancels. 100% = you never sink."] = "Cuánta caída cancela cada impulso. 100% = nunca te hundes.",
-    ["Holds a slow upward speed during the pull. 0 = just keeps your height."] = "Mantiene una velocidad lenta hacia arriba durante el pull. 0 = solo mantiene tu altura.",
-    -- Pull Detection
-    ["Pull Detection"] = "Detección del pull", ["Detection Mode"] = "Modo de detección", ["Hit Reach"] = "Alcance del golpe",
-    ["Look Ahead"] = "Anticipación", ["Sweep Width"] = "Ancho del barrido", ["Facing mode only."] = "Solo en modo Facing.",
-    ["<b>Trajectory</b> predicts the closest point between you and the target. <b>Sweep</b> casts a box along your dash so a fast dash can't skip over them. <b>Facing</b> is the old box in front of you."] = "<b>Trajectory</b> predice el punto más cercano entre tú y el objetivo. <b>Sweep</b> lanza una caja a lo largo de tu dash para que un dash rápido no se lo salte. <b>Facing</b> es la caja de antes delante de ti.",
-    ["When the pull starts after the dash. Facing = old behavior."] = "Cuándo arranca el pull tras el dash. Facing = el comportamiento de antes.",
-    ["How close the closest point must be to count as a hit."] = "Qué tan cerca debe estar el punto más cercano para contar como golpe.",
-    ["Fires this much before the closest point to cover network delay. Also the sweep length."] = "Dispara este tiempo antes del punto más cercano para cubrir el retraso de red. También es el largo del barrido.",
-    ["Width of the box cast along your dash."] = "Ancho de la caja lanzada a lo largo de tu dash.",
-    -- Absolute Sync / Hitbox
-    ["Absolute Sync"] = "Absolute Sync", ["Hitbox"] = "Hitbox",
-    ["Moves your character a little ahead of your real position based on your <b>ping</b> and your speed, and stops it at walls."] = "Mueve tu personaje un poco por delante de tu posición real según tu <b>ping</b> y tu velocidad, y lo frena en las paredes.",
-    ["Loads on start. Turn it off to remove the lead completely."] = "Carga al iniciar. Apágalo para quitar el adelanto por completo.",
-    ["Sync Horizontal"] = "Sync horizontal", ["How far ahead you are moved sideways. 1 = your ping."] = "Cuánto te adelanta hacia los lados. 1 = tu ping.",
-    ["Sync Vertical"] = "Sync vertical", ["Same, for jumping and falling."] = "Igual, para saltos y caídas.",
-    ["Sync Smoothness"] = "Suavizado del sync", ["Low = smoother, high = reacts faster."] = "Bajo = más suave, alto = reacciona más rápido.",
-    ["Invisible colliders on the other players (client side). Loads on start."] = "Colliders invisibles en los demás jugadores (solo en tu cliente). Carga al iniciar.",
     ["Dash Profile"] = "Perfil de dash",
     ["Copies a real dash: instant launch, speed decays smoothly, short brake at the end. Peak = Pull Speed (141 in the capture), ends at Pull Duration (0.75 s = full dash). Replaces Deceleration, Smooth, Natural Pull and Magnet Blend while ON."] = "Copia un dash real: arranque instantáneo, la velocidad baja suave y un frenazo corto al final. Pico = Pull Speed (141 en la captura), termina en Pull Duration (0.75 s = dash completo). Reemplaza Deceleration, Smooth, Natural Pull y Magnet Blend mientras está ON.",
     ["Dash Launch"] = "Arranque del dash", ["Time to reach peak speed. The captured dash took ~40 ms."] = "Tiempo hasta la velocidad pico. El dash capturado tardó ~40 ms.",
@@ -83,13 +56,10 @@ M.ES = {
     ["Fonts"] = "Fuentes", ["Feedback"] = "Sonido", ["Noclip Parts"] = "Partes del noclip", ["Noclip Method"] = "Método de noclip",
     ["NoCollisionConstraint: you only stop colliding with your target (floor and walls stay solid). CanCollide: the chosen parts go through everything while pulling (the old way)."] = "NoCollisionConstraint: solo dejas de chocar con tu objetivo (el suelo y las paredes siguen sólidos). CanCollide: las partes elegidas atraviesan todo mientras haces pull (la forma antigua).",
     ["Keybinds"] = "Atajos de teclado", ["Debug"] = "Depuración", ["Language"] = "Idioma",
-    -- Magnetic V7 / Sync
-    ["Sync"] = "Sync", ["Sync ON"] = "Sync ON", ["Sync OFF"] = "Sync OFF",
-    ["Magnetic V7 only. ON = locked to the dash clock: your dash speed is read from the dash curve at the moment of the pull and the decay steps follow the dash ticks. OFF = uses the speed you have at the pull and counts its own steps from there."] = "Solo Magnetic V7. ON = atado al reloj del dash: la velocidad de tu dash se lee de la curva del dash en el instante del pull y los escalones siguen los ticks del dash. OFF = usa la velocidad que llevas en el pull y cuenta sus propios escalones desde ahí.",
     -- Main
     ["Dash Cancel"] = "Cancelar dash", ["Mode"] = "Modo",
-    ["Magnetic V1"] = "Magnético V1", ["Magnetic V2"] = "Magnético V2", ["Magnetic V3"] = "Magnético V3", ["Magnetic V4"] = "Magnético V4", ["Magnetic V5"] = "Magnético V5", ["Magnetic V6"] = "Magnético V6", ["Magnetic V7"] = "Magnético V7",
-    ["V1 = AssemblyLinearVelocity each frame (direct). V2 = LinearVelocity (firmer). V3 = VectorForce (a force instead of a fixed velocity: softer on the Humanoid). V4 = SpringConstraint (a spring drags you after an invisible anchor: weight and a little bounce). V5 = LineForce (a magnet-like force along a line: you can drift sideways). V6 = RopeConstraint (a winch reels you in on a rope tied to the target, like a hook). V7 = the dash's own curve: keeps your dash speed, points it at the target and adds Pull Speed on top, then brakes with the dash's stepped decay (no Dash Profile). See Settings > Sync."] = "V1 = AssemblyLinearVelocity en cada frame (directo). V2 = LinearVelocity (más firme). V3 = VectorForce (una fuerza en vez de velocidad fija: pisa menos al Humanoid). V4 = SpringConstraint (un resorte te arrastra tras un ancla invisible: peso y un poco de rebote). V5 = LineForce (fuerza tipo imán a lo largo de una línea: puedes derivar de lado). V6 = RopeConstraint (un cabrestante te iza por una cuerda atada al objetivo, como un gancho). V7 = la curva del propio dash: conserva la velocidad de tu dash, la apunta al objetivo y le suma Pull Speed, y frena con el stepped decay del dash (sin Dash Profile). Mira Ajustes > Sync.",
+    ["Magnetic V1"] = "Magnético V1", ["Magnetic V2"] = "Magnético V2", ["Magnetic V3"] = "Magnético V3", ["Magnetic V4"] = "Magnético V4", ["Magnetic V5"] = "Magnético V5", ["Magnetic V6"] = "Magnético V6",
+    ["V1 = AssemblyLinearVelocity each frame (direct). V2 = LinearVelocity (firmer). V3 = VectorForce (a force instead of a fixed velocity: softer on the Humanoid). V4 = SpringConstraint (a spring drags you after an invisible anchor: weight and a little bounce). V5 = LineForce (a magnet-like force along a line: you can drift sideways). V6 = RopeConstraint (a winch reels you in on a rope tied to the target, like a hook)."] = "V1 = AssemblyLinearVelocity en cada frame (directo). V2 = LinearVelocity (más firme). V3 = VectorForce (una fuerza en vez de velocidad fija: pisa menos al Humanoid). V4 = SpringConstraint (un resorte te arrastra tras un ancla invisible: peso y un poco de rebote). V5 = LineForce (fuerza tipo imán a lo largo de una línea: puedes derivar de lado). V6 = RopeConstraint (un cabrestante te iza por una cuerda atada al objetivo, como un gancho).",
     ["V4 Stiffness"] = "Rigidez V4", ["Magnetic V4 only. How hard the spring pulls. Higher = follows the anchor tightly, lower = loose and lagging."] = "Solo Magnetic V4. Cuánto tira el resorte. Más alto = te pega al ancla, más bajo = flojo y con retraso.",
     ["V4 Damping"] = "Amortiguación V4", ["Magnetic V4 only. 100% = no bounce. Below that you overshoot a little and settle; above it the spring is slow and heavy."] = "Solo Magnetic V4. 100% = sin rebote. Por debajo te pasas un poco y te asientas; por encima el resorte es lento y pesado.",
     ["V5 Responsiveness"] = "Respuesta V5", ["Magnetic V5 only. How fast the line force matches the target speed. Higher = snappier, lower = softer."] = "Solo Magnetic V5. En cuánto tiempo la fuerza iguala la velocidad objetivo. Más alto = más seco, más bajo = más suave.",
