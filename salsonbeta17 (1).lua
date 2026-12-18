@@ -104,7 +104,7 @@ end
 -- Lee kill.json del repo. {"kill": true} apaga el script en TODOS; {"blocked": ["beta18"]} apaga solo esas versiones.
 -- No escribe nada en la consola (todo va dentro de pcall) y si falla la red / el JSON / el repo, el script SIGUE funcionando.
 local SCRIPT_VERSION = "beta23"
-local KILL_URL = "https://raw.githubusercontent.com/justin30josue-design/EgoLibUi/main/kill.json"
+local KILL_URL = "https://raw.githubusercontent.com/justin30josue-design/ancestral-hub/main/kill.json"
 
 local function killSwitchOn()
     local ok, dead = pcall(function()
@@ -422,8 +422,7 @@ local function track(c) conns[#conns + 1] = c return c end
 -- EGOUI LIB (descargada de GitHub en cada carga; NO se guarda nada en disco)
 -- =====================================================================
 local REPO_BASES  = {
-    "https://raw.githubusercontent.com/justin30josue-design/PrismaticHub/main/",
-    "https://raw.githubusercontent.com/justin30josue-design/EgoLibUi/main/", -- respaldo
+    "https://raw.githubusercontent.com/justin30josue-design/ancestral-hub/main/",
 }
 
 -- descarga un modulo del repo, lo compila y lo valida. NO guarda copia en disco (cacheName ya no se usa): la carpeta del executor
