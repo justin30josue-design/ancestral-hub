@@ -3654,7 +3654,7 @@ tabMain:Build({
     desc(sld("Snap Range", "snapRange", 0.1, 2, 0.1, studs), "Distance to the target where the snap (and zero velocity) kicks in."),
     desc(pickMulti("Zero Velocity Mode", "zeroVelMode", {"Horizontal", "Vertical", "Angular"}), "What the snap zeroes. Pick any: Horizontal = X/Z, Vertical = Y, Angular = spin."),
     desc(tog("Smooth Velocity To 0", "smoothZero"), "At the end of the pull your speed fades to 0 like Smooth End instead of dropping at once. A fast pull shortens the fade by itself so you don't slide past the target. Instant Stop and Inertia keep their own ending."),
-    desc(sld("Smooth Zero Intensity", "smoothZeroAmount", 0, 100, 5, pct), "Longer fade and a little more slide allowed after the snap. 0% = very short, 100% = up to 0.3 s.")
+    desc(sld("Smooth Zero Intensity", "smoothZeroAmount", 0, 100, 5, pct), "Longer fade and a little more slide allowed after the snap. 0% = very short, 100% = up to 0.3 s."),
     tog("Inertia", "inertia"),
     sld("Inertia Strength", "inertiaAmount", 0, 100, 5, pct),
     sld("Inertia Time", "inertiaTime", 0.05, 0.5, 0.01, secs),
