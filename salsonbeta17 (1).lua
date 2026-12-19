@@ -40,6 +40,8 @@
             Pull Detection: Facing (kept) or the new Raycast (ray along the dash, must
             touch the enemy within Check Length = 1.5 studs, one ray every Raycast Interval frames, default 2). Settings > General > Pull: Sync ON / OFF,
             Detection Mode, Raycast Interval. PullDetect.lua is no longer needed.
+    beta36: LAND ON TOP: el pull te deja encima del objetivo (Magnetic 2.5 studs sobre el torso, Strength de pie sobre su torso como Ego Dash Hub) con un IK vertical
+            que sube / baja a la vez que avanzas; antes terminabas a la altura de su torso y caias al acabar el pull. Toggle en Tuning, ON por defecto
     beta35: IK / slerp: el giro del IK es un slerp plano (atan2 / cos / sin, sin CFrame) en los tres pulls; el IK calcula el tiempo de contacto con la velocidad
             real del frame anterior; Inertia suma la velocidad del objetivo (feedforward) para seguir pegado a uno que corre
     beta34: PULL REBUILD v2 (correcciones al beta33): Magnetic V1 / V2 usan Pull Speed (ya no la velocidad del dash); Braking (stepped decay del dash)
@@ -169,6 +171,10 @@ local OLD_SAVE_FILE = "ClaudeMaxxing_v8.json" -- archivo de ajustes de antes del
 local S = {
     -- targetPart (multi): set {Head = true, Neck = true, Torso = true}. Con varios apunta al PUNTO MEDIO de las partes elegidas
     enabled = true, dashCancel = true, deceleration = true, targetPart = {Torso = true},
+    -- Land On Top: el pull te deja ENCIMA del objetivo (Magnetic V1 / V2: 2.5 studs sobre el torso, 1.5 sobre la cabeza; Strength V1: de pie sobre su torso,
+    -- como Ego Dash Hub) en vez de a la altura de su torso, y la velocidad vertical te sube / baja hasta ahi a la vez que avanzas. Height Clearance se suma.
+    -- OFF = como antes (meta a la altura del torso + Height Clearance, la Y la lleva solo Vertical Impulse).
+    landOnTop = true,
     -- mode: "Magnetic V1" (AssemblyLinearVelocity directo, a Pull Speed) / "Magnetic V2" (LinearVelocity, a Pull Speed) /
     -- "Strength V1" (Ego Dash Hub: velocidad propia = pullStrength). Los tres apuntan con IK; el frenado con el stepped decay es opcional (brake).
     -- Pull V3-V7 ya no existen: los guardados con uno de ellos (y los antiguos "Magnetic" / "Teleport") pasan a V2.
@@ -288,7 +294,7 @@ local PERSIST = {
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
+    "landOnTop", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
@@ -685,6 +691,7 @@ local function clearLinearMotion()
             if writefile then pcall(writefile, "PrismaticHub_Y_log.txt", Move.yLog) end
         end
     end
+    Move.pullVy = nil -- velocidad vertical que manda Land On Top (nil = ninguna)
     if Move.impConn then
         Move.impConn:Disconnect()
         Move.impConn = nil
@@ -745,7 +752,7 @@ local function setupLinearMotion(root, inert)
             end
             local k = math.clamp((S.vImpulsePower or 100) / 100, 0, 1)
             if k <= 0 then return end
-            local lift = math.clamp(S.vImpulseLift or 0, 0, 40)
+            local lift = Move.pullVy or math.clamp(S.vImpulseLift or 0, 0, 40) -- Land On Top: sostiene la velocidad vertical que va al objetivo
             local vy = r.AssemblyLinearVelocity.Y
             if vy > lift + 0.5 then return end -- ya subes: no se toca
             dt = math.clamp(tonumber(dt) or 1 / 60, 1 / 240, 0.1)
@@ -2062,7 +2069,28 @@ local function startPull(part)
         pcall(function() dashVelocity:Destroy() end)
     end
 
-    local clearanceOffset = Vector3.new(0, S.heightClearance, 0)
+    -- Land On Top: altura de la meta sobre el nodo del objetivo (constante durante el pull). Strength V1 = encima de su torso, como Ego Dash Hub
+    -- (torso + mitad de su alto + lo que mide tu cuerpo de pie); Magnetic V1 / V2 = 2.5 studs sobre el torso (1.5 si apuntas a la cabeza).
+    Move.pullVy = nil
+    local landY = 0
+    if S.landOnTop then
+        local okL, res = pcall(function()
+            if S.mode == "Strength V1" then
+                local torso = (targetModel and (targetModel:FindFirstChild("UpperTorso") or targetModel:FindFirstChild("Torso")
+                    or targetModel:FindFirstChild("HumanoidRootPart"))) or part
+                local cf, size = torso.CFrame, torso.Size
+                local halfUp = (math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.LookVector.Y) * size.Z) / 2
+                local hum = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
+                local stand = 3
+                if hum and hum.RigType ~= Enum.HumanoidRigType.R6 then stand = hum.HipHeight + root.Size.Y / 2 end
+                return (torso.Position.Y + halfUp + stand) - nodePos(part).Y
+            end
+            local first = selTargets()[1]
+            return (first == "Head" or first == "Neck") and 1.5 or 2.5
+        end)
+        if okL and type(res) == "number" then landY = math.clamp(res, -2, 6) end
+    end
+    local clearanceOffset = Vector3.new(0, S.heightClearance + landY, 0)
 
     -- velocidad horizontal del objetivo (limitada para ignorar valores absurdos por lag)
     local function flatVelOf(p)
@@ -2119,18 +2147,18 @@ local function startPull(part)
     local dcSynced = (S.sync and mt0 ~= nil) and true or false
     local dcTick0 = dcSynced and math.floor((now0 - mt0) * DC.TICK) or 0
 
-    local function applyPullVel(v) -- v = velocidad X/Z deseada (la Y de v se ignora)
+    local function applyPullVel(v) -- v = velocidad X/Z deseada (la Y de v se ignora; la vertical es Move.pullVy si Land On Top la manda)
         if useDirect then
             local r0 = getRoot()
             if r0 then
                 local c = r0.AssemblyLinearVelocity
-                r0.AssemblyLinearVelocity = Vector3.new(v.X, c.Y, v.Z)
+                r0.AssemblyLinearVelocity = Vector3.new(v.X, Move.pullVy or c.Y, v.Z)
             end
         elseif pullLinearVel and pullLinearVel.Parent then
             -- Max Force en X, Y y Z. La Y sostiene tu altura (velocidad vertical = Impulse Lift si Vertical Impulse esta ON, si no 0) y se suelta
             -- mientras subes (salto / Frog Jump) para no frenar esos saltos; al llegar arriba vuelve a sostenerte.
             local mf = Move.maxForce()
-            local lift = S.vImpulse and math.clamp(S.vImpulseLift or 0, 0, 40) or 0
+            local lift = Move.pullVy or (S.vImpulse and math.clamp(S.vImpulseLift or 0, 0, 40) or 0)
             local r0 = getRoot()
             local fy = (r0 and r0.AssemblyLinearVelocity.Y > lift + 1) and 0 or mf
             pullLinearVel.MaxAxesForce = Vector3.new(mf, fy, mf)
@@ -2252,6 +2280,7 @@ local function startPull(part)
     local function finish()
         if finishingZeroVel then return end
         finishingZeroVel = true
+        Move.pullVy = nil
         if pullConn then pullConn:Disconnect() pullConn = nil end
 
         local tail = tailMode()
@@ -2344,6 +2373,7 @@ local function startPull(part)
     local function instantEnd()
         if finishingZeroVel then return end
         finishingZeroVel = true
+        Move.pullVy = nil
         if pullConn then pullConn:Disconnect() pullConn = nil end
 
         local r = getRoot()
@@ -2563,6 +2593,17 @@ local function startPull(part)
         end
 
         lastSpeed = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+
+        -- IK vertical (Land On Top): la velocidad Y lleva tu altura a la de la meta a la vez que avanzas (linea recta en 3D, como el Magnetic V1 original):
+        -- ritmo = velocidad horizontal / distancia horizontal (llegas arriba justo cuando llegas al objetivo), con un minimo de 8/s para cerrar el hueco
+        -- aunque Smooth End / el frenado casi te paren, y sin pasarte de la altura en este frame. Aritmetica pura.
+        if S.landOnTop then
+            local dy = aim.Y - r.Position.Y
+            local rate = math.max(lastSpeed / math.max(hDist, 0.05), 8)
+            local reach = math.abs(dy) / safeDt
+            Move.pullVy = math.clamp(dy * rate, -math.min(reach, 120), math.min(reach, 120))
+        end
+
         applyPullVel(vel)
     end
 
@@ -3531,6 +3572,7 @@ tabMain:Build({
     desc(sld("Impulse Lift", "vImpulseLift", 0, 20, 0.5, function(v) return string.format("%.1f studs/s", v) end), "Holds a slow upward speed during the pull. 0 = just keeps your height."),
     sld("Pull Duration", "pullDuration", 0.1, 3, 0.01, secs),
     sld("Noclip Extra Time", "noclipExtra", 0, 1, 0.01, secs),
+    desc(tog("Land On Top", "landOnTop"), "The pull leaves you ON TOP of the target (Magnetic: 2.5 studs above the torso, Strength V1: standing on it like Ego Dash Hub) and climbs / drops there while you move in. Off = you end at torso height."),
     sld("Height Clearance", "heightClearance", 0, 4, 0.1, studs),
 
     {Type = "Section", Title = "Detection Window"},
