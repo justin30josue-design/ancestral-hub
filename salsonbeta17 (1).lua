@@ -40,6 +40,8 @@
             Pull Detection: Facing (kept) or the new Raycast (ray along the dash, must
             touch the enemy within Check Length = 1.5 studs, one ray every Raycast Interval frames, default 2). Settings > General > Pull: Sync ON / OFF,
             Detection Mode, Raycast Interval. PullDetect.lua is no longer needed.
+    beta37: GUARDADO: las filas del panel ahora guardan solos los ajustes (antes EgoUI no guardaba las filas cuyo Table es el Config, asi que Pull Speed y casi todo
+            solo se guardaba si otra cosa llamaba a saveSettings despues); el guardado ya no se rompe por un valor raro. Land Height: ajuste fino de Land On Top
     beta36: LAND ON TOP: el pull te deja encima del objetivo (Magnetic 2.5 studs sobre el torso, Strength de pie sobre su torso como Ego Dash Hub) con un IK vertical
             que sube / baja a la vez que avanzas; antes terminabas a la altura de su torso y caias al acabar el pull. Toggle en Tuning, ON por defecto
     beta35: IK / slerp: el giro del IK es un slerp plano (atan2 / cos / sin, sin CFrame) en los tres pulls; el IK calcula el tiempo de contacto con la velocidad
@@ -174,7 +176,7 @@ local S = {
     -- Land On Top: el pull te deja ENCIMA del objetivo (Magnetic V1 / V2: 2.5 studs sobre el torso, 1.5 sobre la cabeza; Strength V1: de pie sobre su torso,
     -- como Ego Dash Hub) en vez de a la altura de su torso, y la velocidad vertical te sube / baja hasta ahi a la vez que avanzas. Height Clearance se suma.
     -- OFF = como antes (meta a la altura del torso + Height Clearance, la Y la lleva solo Vertical Impulse).
-    landOnTop = true,
+    landOnTop = true, landAdjust = -1, -- landAdjust: ajuste fino de la altura de aterrizaje en studs (negativo = mas bajo, positivo = mas alto)
     -- mode: "Magnetic V1" (AssemblyLinearVelocity directo, a Pull Speed) / "Magnetic V2" (LinearVelocity, a Pull Speed) /
     -- "Strength V1" (Ego Dash Hub: velocidad propia = pullStrength). Los tres apuntan con IK; el frenado con el stepped decay es opcional (brake).
     -- Pull V3-V7 ya no existen: los guardados con uno de ellos (y los antiguos "Magnetic" / "Teleport") pasan a V2.
@@ -294,7 +296,7 @@ local PERSIST = {
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "landOnTop", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
+    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
@@ -416,15 +418,36 @@ end
 if S.abRotateMethod ~= "BodyGyro" and S.abRotateMethod ~= "Camera" then S.abRotateMethod = "BodyGyro" end
 
 local saveToken = 0
+local saveWarned = false
+local saveNotify = nil -- lo asigna la UI cuando notify existe: avisa una sola vez si no se puede guardar
 local function saveSettings()
-    if not writefile then return end
+    if not writefile then
+        if saveNotify and not saveWarned then saveWarned = true saveNotify("Settings", "Your executor can't save files: settings won't be kept") end
+        return
+    end
     saveToken += 1
     local mine = saveToken
-    task.delay(1, function()
+    task.delay(0.5, function()
         if mine ~= saveToken then return end
         local out = {}
-        for _, k in ipairs(PERSIST) do out[k] = S[k] end
-        pcall(writefile, SAVE_FILE, HttpService:JSONEncode(out))
+        for _, k in ipairs(PERSIST) do
+            local v = S[k]
+            if type(v) == "number" and (v ~= v or v == math.huge or v == -math.huge) then v = nil end -- NaN / inf no caben en JSON
+            out[k] = v
+        end
+        local okE, json = pcall(HttpService.JSONEncode, HttpService, out)
+        if not okE then
+            -- un valor raro no debe tirar TODO el guardado: se prueba clave por clave y se descartan solo las que fallan
+            local clean = {}
+            for k, v in pairs(out) do
+                if pcall(HttpService.JSONEncode, HttpService, {v}) then clean[k] = v end
+            end
+            okE, json = pcall(HttpService.JSONEncode, HttpService, clean)
+        end
+        if okE and type(json) == "string" then
+            local okW = pcall(writefile, SAVE_FILE, json)
+            if not okW and saveNotify and not saveWarned then saveWarned = true saveNotify("Settings", "Could not write the settings file") end
+        end
     end)
 end
 
@@ -2089,6 +2112,7 @@ local function startPull(part)
             return (first == "Head" or first == "Neck") and 1.5 or 2.5
         end)
         if okL and type(res) == "number" then landY = math.clamp(res, -2, 6) end
+        landY += tonumber(S.landAdjust) or 0 -- Land Height (ajuste fino en Tuning)
     end
     local clearanceOffset = Vector3.new(0, S.heightClearance + landY, 0)
 
@@ -3449,18 +3473,23 @@ local CURVE_INFO = {
 }
 
 -- Fase 2: EgoUI guarda los ajustes, hace el sonido y formatea los valores; aqui cada opcion es una linea.
-local function tog(title, key, after) return {Type = "Toggle", Title = title, Table = S, Key = key, Callback = after} end
+-- GUARDADO: EgoUI solo guarda solo las filas cuya Table NO es la del Config, y aqui el Config es S (la misma tabla), asi que ninguna fila
+-- guardaba al cambiar (Pull Speed, toggles, etc. solo se guardaban si algo mas llamaba a saveSettings despues). Cada fila ahora guarda ella misma
+-- (saveSettings espera 0.5 s sin cambios, asi que arrastrar un slider no escribe en cada paso).
+local function saved(after) return function(v) saveSettings() if after then after(v) end end end
+local function tog(title, key, after) return {Type = "Toggle", Title = title, Table = S, Key = key, Callback = saved(after)} end
 local function sld(title, key, min, max, step, fmt, after)
-    return {Type = "Slider", Title = title, Table = S, Key = key, Min = min, Max = max, Step = step, Format = fmt, Callback = after}
+    return {Type = "Slider", Title = title, Table = S, Key = key, Min = min, Max = max, Step = step, Format = fmt, Callback = saved(after)}
 end
-local function pick(title, key, options, after) return {Type = "Choice", Title = title, Table = S, Key = key, Options = options, Callback = after} end
+local function pick(title, key, options, after) return {Type = "Choice", Title = title, Table = S, Key = key, Options = options, Callback = saved(after)} end
 -- Multi-select: varias opciones a la vez; el valor es un set {Opcion = true} (siempre queda al menos una)
-local function pickMulti(title, key, options, after) return {Type = "Choice", Multi = true, Title = title, Table = S, Key = key, Options = options, Callback = after} end
-local function keybind(title, field, prefix) return {Type = "Keybind", Title = title, Prefix = prefix, Table = S, Key = field} end
+local function pickMulti(title, key, options, after) return {Type = "Choice", Multi = true, Title = title, Table = S, Key = key, Options = options, Callback = saved(after)} end
+local function keybind(title, field, prefix) return {Type = "Keybind", Title = title, Prefix = prefix, Table = S, Key = field, Callback = saved()} end
 
 -- ---------------------------------------------------------------------
 -- MAIN
 -- ---------------------------------------------------------------------
+saveNotify = notify -- ahora saveSettings puede avisar si el executor no deja guardar
 local tabMain = win:AddTab("Combat", {Section = "Gameplay", Icon = "bolt"})
 tabMain:Build({
     {Type = "SubTab", Title = "Pull"},
@@ -3573,6 +3602,8 @@ tabMain:Build({
     sld("Pull Duration", "pullDuration", 0.1, 3, 0.01, secs),
     sld("Noclip Extra Time", "noclipExtra", 0, 1, 0.01, secs),
     desc(tog("Land On Top", "landOnTop"), "The pull leaves you ON TOP of the target (Magnetic: 2.5 studs above the torso, Strength V1: standing on it like Ego Dash Hub) and climbs / drops there while you move in. Off = you end at torso height."),
+    desc(sld("Land Height", "landAdjust", -4, 4, 0.1, function(v) return string.format("%+.1f studs", v) end),
+        "Fine tune of Land On Top, on top of the automatic height. Negative = you land lower, positive = higher. Default -1.0."),
     sld("Height Clearance", "heightClearance", 0, 4, 0.1, studs),
 
     {Type = "Section", Title = "Detection Window"},
