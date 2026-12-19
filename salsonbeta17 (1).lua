@@ -31,6 +31,9 @@
             target and ADDS Pull Speed as an extra impulse; everything brakes with the dash's stepped decay (x0.95 per 1/60 s tick, then the dash's final
             stepped brake). New Settings > General > Sync ON / OFF (V7 locked to the dash clock / V7 from your current speed)
 
+    beta32: Anti-Gravity and Freeze -Y removed. New Max Force types (Smooth 1e5 / Default 1e6 / Aggressive 1e7 / Extreme 1e8 / Infinite / Dash) x a Max Force
+            multiplier (x2 on Default = 2e6); the force now applies on X, Y and Z (Magnetic V2 / V7)
+
     Original logic: Astral (@lanzintherandom)  |  Made by Ego
     UI: EgoUI (loaded from GitHub, cached on disk)
 
@@ -228,12 +231,12 @@ local S = {
     -- Flow: pull fluido y natural. Suaviza la DIRECCION (curvas naturales si el objetivo se mueve, y el arranque sale
     -- desde la direccion que ya llevabas) y la aceleracion inicial. 0 = apagado, 100 = lo mas fluido.
     flow = 50,
-    -- Anti-Gravity: mientras dura el pull una fuerza cancela este % de tu peso (0 = apagado), para que no caigas
-    antiGravity = 100,
-    -- Freeze -Y: al empezar el pull (modo Magnetic) no puedes bajar, solo subir (salto / Frog Jump). Es un "trinquete": la altura
-    -- minima sube contigo y no baja hasta que termina el pull. Con esto ON la anti-gravedad se fuerza al 100%.
-    freezeDown = true,
-    -- Vertical Impulse: en vez de la fuerza de Anti-Gravity, cada paso de fisica del pull se da un impulso hacia arriba (ApplyImpulse) que frena
+    -- Max Force (Magnetic V2 / V7, los que se aplican con un LinearVelocity): fuerza maxima del constraint en X, Y y Z.
+    --   maxForceType = Smooth 1e5 / Default 1e6 / Aggressive 1e7 / Extreme 1e8 / Infinite (sin limite) / Dash (el limite del constraint del dash del juego)
+    --   maxForceMult = multiplicador del valor del tipo (x2 sobre Default = 2e6). Infinite lo ignora.
+    --   En Y el constraint sostiene tu altura (velocidad vertical = Impulse Lift) y se suelta mientras subes (salto / Frog Jump).
+    maxForceType = "Default", maxForceMult = 1,
+    -- Vertical Impulse: cada paso de fisica del pull se da un impulso hacia arriba (ApplyImpulse) que frena
     -- la caida y cancela la gravedad de ese paso, asi no te hundes. vImpulsePower = % de la caida que cancela cada impulso (100 = nunca bajas),
     -- vImpulseLift = velocidad vertical (studs/s) que se mantiene (0 = solo sostiene tu altura). Subir (salto / Frog Jump) no se toca.
     vImpulse = true, vImpulsePower = 100, vImpulseLift = 0,
@@ -288,7 +291,7 @@ local PERSIST = {
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "lineOfSight", "smooth", "smoothAmount", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "magnetBlend", "magnetSmooth", "magnetDamp", "flow", "natural", "naturalAmount", "v3Responsiveness", "v4Stiffness", "v4Damping", "v5Responsiveness", "v5Grip", "v6Force", "v6Visible", "v7Sync", "antiGravity", "freezeDown", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
+    "magnetBlend", "magnetSmooth", "magnetDamp", "flow", "natural", "naturalAmount", "v3Responsiveness", "v4Stiffness", "v4Damping", "v5Responsiveness", "v5Grip", "v6Force", "v6Visible", "v7Sync", "maxForceType", "maxForceMult", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
@@ -550,8 +553,7 @@ local pullCharAtt = nil
 -- Un solo local para no gastar variables (limite de 200 en Lua).
 local function noop() end
 local Move = {endLock = noop, frogStart = noop, pullEnded = noop, reset = noop, unload = noop,
-    lockChanged = noop, applyLockStyle = noop, applyFunStyle = noop, toggleLock = noop, grav = nil,
-    yLock = nil, floorY = nil, -- Freeze -Y (conexion y altura minima del pull en curso)
+    lockChanged = noop, applyLockStyle = noop, applyFunStyle = noop, toggleLock = noop,
     tgt = {},                  -- cache de Target (ver selTargets)
     v7 = {}}                   -- Magnetic V7: reloj del dash, snapshot de velocidad y propiedades del dash (ver abajo)
 
@@ -634,7 +636,7 @@ do
         V7.snap = {t = os.clock(), speed = speed}
     end
 
-    -- propiedades del dash del juego: limite de fuerza horizontal de su LinearVelocity / BodyVelocity (la Y se deja libre: la llevan Anti-Gravity / Freeze -Y)
+    -- propiedades del dash del juego: limite de fuerza de su LinearVelocity / BodyVelocity (lo usa el tipo "Dash" de Max Force)
     function V7.readProps(inst)
         local ok, limit = pcall(function()
             if inst:IsA("LinearVelocity") then
@@ -651,31 +653,28 @@ do
         if ok and type(limit) == "number" and limit > 0 then V7.props = {limit = limit} end
     end
 
-    function V7.applyProps(lv)
-        local p = V7.props
-        if not p or not lv then return end
-        pcall(function()
-            lv.ForceLimitMode = Enum.ForceLimitMode.PerAxis
-            lv.MaxAxesForce = Vector3.new(p.limit, 0, p.limit)
-        end)
-    end
-
     function V7.reset() V7.moveT0, V7.animT0, V7.snap = nil, nil, nil end
 end
 
-local function clearLinearMotion()
-    if Move.yLock then
-        Move.yLock:Disconnect()
-        Move.yLock = nil
+-- Max Force del LinearVelocity del pull: tipo x multiplicador. Se aplica a X, Y y Z.
+do
+    local TYPES = {Smooth = 1e5, Default = 1e6, Aggressive = 1e7, Extreme = 1e8, Infinite = math.huge}
+    function Move.maxForce()
+        local base
+        if S.maxForceType == "Dash" then
+            local p = Move.v7.props
+            base = p and p.limit or TYPES.Default -- sin dash visto todavia: Default
+        else
+            base = TYPES[S.maxForceType] or TYPES.Default
+        end
+        return base * math.clamp(tonumber(S.maxForceMult) or 1, 0.1, 100)
     end
-    Move.floorY = nil
+end
+
+local function clearLinearMotion()
     if Move.impConn then
         Move.impConn:Disconnect()
         Move.impConn = nil
-    end
-    if Move.grav then
-        pcall(function() Move.grav:Destroy() end)
-        Move.grav = nil
     end
     if Move.force then
         pcall(function() Move.force:Destroy() end)
@@ -712,7 +711,7 @@ end
 -- (muchas comprobaciones usan pullLinearVel para saber si el pull sigue vivo / si empezo otro); la velocidad la escribe V1 directo
 -- en AssemblyLinearVelocity.
 -- useForce = true (Magnetic V3): ademas crea un VectorForce en el root (EgoPullForce). Solo empuja en X/Z (Y = 0, asi la Y sigue siendo
--- de Anti-Gravity / Freeze -Y). step() le cambia Force cada frame: F = masa * (velocidad deseada - velocidad actual) / tiempo.
+-- del Max Force / Vertical Impulse). step() le cambia Force cada frame: F = masa * (velocidad deseada - velocidad actual) / tiempo.
 -- La velocidad deseada sale del mismo pipeline de siempre (Smooth, Flow, Magnet Blend, Natural Pull); solo cambia COMO se aplica.
 -- useSpring = true (Magnetic V4): crea un SpringConstraint (EgoPullSpring) entre el root y un ancla invisible (EgoPullSpringAnchor, anclada
 -- en el Workspace). applyPullVel mueve el ancla cada frame y ajusta rigidez / amortiguacion segun v4Stiffness / v4Damping y tu masa.
@@ -734,7 +733,8 @@ local function setupLinearMotion(root, inert, useForce, useSpring, useLine, useR
     lv.RelativeTo = Enum.ActuatorRelativeTo.World
     lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
     lv.ForceLimitMode = Enum.ForceLimitMode.PerAxis
-    lv.MaxAxesForce = inert and Vector3.zero or Vector3.new(math.huge, 0, math.huge)
+    local mf = Move.maxForce()
+    lv.MaxAxesForce = inert and Vector3.zero or Vector3.new(mf, mf, mf) -- Max Force tambien en Y
     lv.VectorVelocity = Vector3.zero
     lv.Enabled = not inert
     lv.Parent = root
@@ -820,63 +820,7 @@ local function setupLinearMotion(root, inert, useForce, useSpring, useLine, useR
         end
     end
 
-    -- Anti-Gravity: el LinearVelocity solo controla X/Z (la Y queda libre), asi que la gravedad te hacia caer durante el
-    -- pull. Esta fuerza cancela el % elegido de tu peso solo mientras dura el pull. Si ya venias cayendo, esa caida se
-    -- frena en el mismo %. Subir (saltar) no se toca; un salto tuyo apaga la fuerza (ver JumpRequest).
-    local ag = math.clamp((S.antiGravity or 0) / 100, 0, 1)
-    if S.freezeDown then ag = 1 end -- Freeze -Y necesita la gravedad cancelada del todo (si no, se corrige un poquito cada frame)
     local useImpulse = S.vImpulse and true or false
-    if useImpulse then ag = 0 end -- Vertical Impulse: los impulsos de abajo hacen el trabajo de la fuerza de Anti-Gravity
-    if ag > 0 then
-        local vf = Instance.new("VectorForce")
-        vf.Name = "EgoPullAntiGravity"
-        vf.Attachment0 = att0
-        vf.RelativeTo = Enum.ActuatorRelativeTo.World
-        vf.ApplyAtCenterOfMass = true
-        vf.Force = Vector3.new(0, root.AssemblyMass * workspace.Gravity * ag, 0)
-        vf.Enabled = true
-        vf.Parent = root
-        Move.grav = vf
-        local v = root.AssemblyLinearVelocity
-        if v.Y < 0 then root.AssemblyLinearVelocity = Vector3.new(v.X, v.Y * (1 - ag), v.Z) end
-    end
-
-    -- Freeze -Y: desde este instante no se puede ir hacia abajo, solo hacia arriba. Corre en PreSimulation con su propia conexion
-    -- (vive igual que el pull: la crea esta funcion y la destruye clearLinearMotion en cada final de stopPull), asi cubre tambien
-    -- los frames de comprobacion, el snap, la inercia y el hold. Cada frame:
-    --   1) velocidad Y negativa -> 0 (la positiva no se toca: saltos y Frog Jump funcionan igual)
-    --   2) si algo te empuja por debajo de la altura minima (pendiente del puente, colisiones) te sube de vuelta
-    --   3) trinquete: si subes, la altura minima sube contigo y ya no baja hasta que termina el pull
-    --   4) la anti-gravedad solo se apaga mientras subes (si no, un salto llegaria mas alto); en el punto mas alto vuelve a
-    --      sostenerte para que no haya micro-caidas
-    if S.freezeDown then
-        Move.floorY = root.Position.Y
-        local okSig, sig = pcall(function() return RunService.PreSimulation end)
-        if not okSig or not sig then sig = RunService.Heartbeat end
-        local conn
-        conn = sig:Connect(function()
-            local r = getRoot()
-            if not r or Move.yLock ~= conn then
-                conn:Disconnect()
-                return
-            end
-            local v = r.AssemblyLinearVelocity
-            if v.Y < 0 then
-                r.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
-            end
-            if Move.grav and Move.grav.Parent then
-                Move.grav.Enabled = v.Y <= 0
-            end
-            local y = r.Position.Y
-            local floorY = Move.floorY or y
-            if y > floorY then
-                Move.floorY = y
-            elseif y < floorY - 0.08 then
-                pcall(function() r.Parent:PivotTo(r.Parent:GetPivot() + Vector3.new(0, floorY - y, 0)) end)
-            end
-        end)
-        Move.yLock = conn
-    end
 
     -- Vertical Impulse: en cada paso de fisica del pull (PreSimulation) un ApplyImpulse hacia arriba hace tres cosas a la vez:
     --   1) frena la caida (la velocidad Y negativa vuelve a la que se mantiene)
@@ -2074,10 +2018,6 @@ end)()
 -- Teletransporte exacto por CFrame sobre el objetivo.
 -- Conserva la rotación del personaje y mueve la cámara el mismo desplazamiento, así que no se reinicia.
 local function snapRootTo(r, goalPos)
-    -- Freeze -Y: el snap tampoco te baja de la altura minima del pull (si no, Freeze -Y lo deshace un frame despues)
-    if Move.floorY and goalPos.Y < Move.floorY then
-        goalPos = Vector3.new(goalPos.X, Move.floorY, goalPos.Z)
-    end
     pcall(function()
         local cam = Workspace.CurrentCamera
         local camCF = cam and cam.CFrame
@@ -2163,7 +2103,7 @@ local function startPull(part)
     --   Magnetic V1 = escribe AssemblyLinearVelocity (X/Z) directo en cada frame, como el Floater original: seco y directo, pero
     --                 si caminas a la vez el Humanoid puede pelear con la velocidad.
     --   Magnetic V2 = LinearVelocity (restriccion de fisica) con fuerza infinita en X/Z: firme, manda sobre el Humanoid.
-    -- En los dos la Y no se toca (la llevan Anti-Gravity / Freeze -Y) y todo lo demas (Flow, Smooth, Natural Pull, Inertia, snap...)
+    -- En los dos la Y no se toca (la lleva Vertical Impulse) y todo lo demas (Flow, Smooth, Natural Pull, Inertia, snap...)
     -- funciona igual: solo cambia COMO se aplica la velocidad calculada.
     --   Magnetic V3 = VectorForce: en vez de fijar la velocidad, empuja con una fuerza F = masa * (deseada - actual) / tiempo en X/Z.
     --                 Es una fuerza normal (no una restriccion infinita), asi que pisa al Humanoid menos que V1 / V2. Usa el mismo pipeline
@@ -2183,7 +2123,7 @@ local function startPull(part)
     local useV5 = (S.mode == "Magnetic V5")
     local useV6 = (S.mode == "Magnetic V6")
     --   Magnetic V7 = la curva del propio dash (NO usa Dash Profile ni Deceleration / Smooth / Flow / Natural Pull / Magnet Blend). Se aplica con un
-    --                 LinearVelocity como V2, con el limite de fuerza del LinearVelocity del dash. En el instante t del pull:
+    --                 LinearVelocity como V2 (con el Max Force elegido). En el instante t del pull:
     --                   velocidad = (velocidad del dash en ese t, redirigida al objetivo) + Pull Speed (impulso extra, no lo reemplaza)
     --                 y las dos partes bajan con el stepped decay del dash (x0.95 por tick de 1/60 s), frenando en escalones al acabar Pull Duration.
     --                 Sync ON: la velocidad del dash sale de su curva en t y los ticks siguen el reloj del dash. Sync OFF: tu velocidad actual
@@ -2194,7 +2134,6 @@ local function startPull(part)
     local v7 = nil
     if useV7 then
         local V7 = Move.v7
-        V7.applyProps(lv)
         local now0 = os.clock()
         local mt0 = V7.moveStart(now0)
         local sn = V7.snap
@@ -2255,7 +2194,7 @@ local function startPull(part)
             local m = r0.AssemblyMass
             sp.Stiffness = w * w * m -- aceleracion = w^2 * distancia, sea cual sea tu masa
             sp.Damping = 2 * z * w * m -- z = 1: amortiguacion critica
-            an.CFrame = CFrame.new(g.X, rp.Y, g.Z) -- a tu altura: el resorte solo tira en X/Z (la Y la llevan Anti-Gravity / Freeze -Y)
+            an.CFrame = CFrame.new(g.X, rp.Y, g.Z) -- a tu altura: el resorte solo tira en X/Z (la Y la lleva el Max Force / Vertical Impulse)
             sp.Enabled = true
         elseif useV5 then
             local lf, an = Move.line, Move.sanchor
@@ -2284,7 +2223,7 @@ local function startPull(part)
                 return
             end
             local rp = r0.Position
-            -- el ancla va 10 studs en la direccion de esa aceleracion, a tu altura (la linea es horizontal: la Y la llevan Anti-Gravity / Freeze -Y)
+            -- el ancla va 10 studs en la direccion de esa aceleracion, a tu altura (la linea es horizontal: la Y la lleva Vertical Impulse)
             an.CFrame = CFrame.new(rp.X + ax / am * 10, rp.Y, rp.Z + az / am * 10)
             lf.Magnitude = r0.AssemblyMass * am
             lf.Enabled = true
@@ -2314,7 +2253,14 @@ local function startPull(part)
                 r0.AssemblyLinearVelocity = Vector3.new(v.X, c.Y, v.Z)
             end
         elseif pullLinearVel and pullLinearVel.Parent then
-            pullLinearVel.VectorVelocity = v
+            -- Max Force en X, Y y Z. La Y sostiene tu altura (velocidad vertical = Impulse Lift si Vertical Impulse esta ON, si no 0) y se suelta
+            -- mientras subes (salto / Frog Jump) para no frenar esos saltos; al llegar arriba vuelve a sostenerte.
+            local mf = Move.maxForce()
+            local lift = S.vImpulse and math.clamp(S.vImpulseLift or 0, 0, 40) or 0
+            local r0 = getRoot()
+            local fy = (r0 and r0.AssemblyLinearVelocity.Y > lift + 1) and 0 or mf
+            pullLinearVel.MaxAxesForce = Vector3.new(mf, fy, mf)
+            pullLinearVel.VectorVelocity = Vector3.new(v.X, lift, v.Z)
         end
     end
 
@@ -3168,7 +3114,6 @@ do
     end
 
     track(UserInputService.JumpRequest:Connect(function()
-        if Move.grav then Move.grav.Enabled = false end -- un salto tuyo apaga la anti-gravedad (si no, saltarias mas alto)
         if not frog or not S.frogJump or not alive then return end
         local now = os.clock()
         if now > frog.untilT then frog = nil return end
@@ -3768,9 +3713,10 @@ tabMain:Build({
     {Type = "Section", Title = "Tuning"},
     sld("Max Range", "range", 1, 20, 0.5, studs),
     sld("Pull Speed", "pullSpeed", 40, 400, 5, function(v) return tostring(v) end),
-    desc(sld("Anti-Gravity", "antiGravity", 0, 100, 5, pct), "Cancels gravity while pulling. 0% = off."),
-    desc(tog("Freeze -Y", "freezeDown"), "While pulling you can't go down, only up. Forces Anti-Gravity to 100%."),
-    desc(tog("Vertical Impulse", "vImpulse"), "Upward impulses every physics step keep you from sinking during the pull. Replaces the Anti-Gravity force while ON."),
+    desc(pick("Max Force", "maxForceType", {"Smooth", "Default", "Aggressive", "Extreme", "Infinite", "Dash"}),
+        "Force limit of the pull constraint on X, Y and Z (Magnetic V2 / V7). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."),
+    desc(sld("Max Force Multiplier", "maxForceMult", 0.5, 10, 0.5, function(v) return string.format("x%g", v) end), "Multiplies the Max Force type. Default x2 = 2e6. Infinite ignores it."),
+    desc(tog("Vertical Impulse", "vImpulse"), "Upward impulses every physics step keep you from sinking during the pull."),
     desc(sld("Impulse Strength", "vImpulsePower", 0, 100, 5, pct), "How much of the fall each impulse cancels. 100% = you never sink."),
     desc(sld("Impulse Lift", "vImpulseLift", 0, 20, 0.5, function(v) return string.format("%.1f studs/s", v) end), "Holds a slow upward speed during the pull. 0 = just keeps your height."),
     sld("Pull Duration", "pullDuration", 0.1, 3, 0.01, secs),
@@ -4170,26 +4116,26 @@ do
         "mode", "pullSpeed", "pullDuration", "deceleration", "smooth", "smoothAmount", "flow", "natural", "naturalAmount",
         "magnetBlend", "magnetSmooth", "magnetDamp", "dashProfile", "dpRamp", "dpDecay", "dpBrake",
         "dpStart", "dpHold", "dpStepped", "dpTick", "dpBrakeCurve", "dpPower",
-        "inertia", "inertiaAmount", "inertiaTime", "antiGravity", "freezeDown", "v3Responsiveness", "v4Stiffness", "v4Damping", "v5Responsiveness", "v5Grip", "v6Force", "v6Visible", "instantStop",
+        "inertia", "inertiaAmount", "inertiaTime", "maxForceType", "maxForceMult", "v3Responsiveness", "v4Stiffness", "v4Damping", "v5Responsiveness", "v5Grip", "v6Force", "v6Visible", "instantStop",
     }
     -- de fabrica; si guardas uno (mantener pulsado el chip) se usa tu version
     local FACTORY = {
         Suave = {
             mode = "Magnetic V3", pullSpeed = 140, pullDuration = 0.4, deceleration = true, smooth = true, smoothAmount = 70, flow = 70,
             natural = true, naturalAmount = 60, magnetBlend = true, magnetSmooth = 45, magnetDamp = 90, dashProfile = false,
-            inertia = true, inertiaAmount = 30, inertiaTime = 0.15, antiGravity = 100, freezeDown = true, v3Responsiveness = 30, instantStop = true,
+            inertia = true, inertiaAmount = 30, inertiaTime = 0.15, maxForceType = "Smooth", maxForceMult = 1, v3Responsiveness = 30, instantStop = true,
         },
         Agresivo = {
             mode = "Magnetic V1", pullSpeed = 220, pullDuration = 0.22, deceleration = false, smooth = false, smoothAmount = 20, flow = 0,
             natural = false, naturalAmount = 20, magnetBlend = false, magnetSmooth = 60, magnetDamp = 85, dashProfile = false,
-            inertia = false, inertiaAmount = 30, inertiaTime = 0.15, antiGravity = 100, freezeDown = true, v3Responsiveness = 120, instantStop = true,
+            inertia = false, inertiaAmount = 30, inertiaTime = 0.15, maxForceType = "Aggressive", maxForceMult = 1, v3Responsiveness = 120, instantStop = true,
         },
         Legit = {
             mode = "Magnetic V2", pullSpeed = 141, pullDuration = 0.75, deceleration = false, smooth = false, smoothAmount = 50, flow = 40,
             natural = false, naturalAmount = 40, magnetBlend = false, magnetSmooth = 60, magnetDamp = 85,
             dashProfile = true, dpRamp = 40, dpDecay = 3.06, dpBrake = 60,
             dpStart = 35, dpHold = 10, dpStepped = false, dpTick = 60, dpBrakeCurve = 2, dpPower = 100,
-            inertia = false, inertiaAmount = 30, inertiaTime = 0.15, antiGravity = 100, freezeDown = true, v3Responsiveness = 60, instantStop = true,
+            inertia = false, inertiaAmount = 30, inertiaTime = 0.15, maxForceType = "Default", maxForceMult = 1, v3Responsiveness = 60, instantStop = true,
         },
     }
     if type(S.presets) ~= "table" then S.presets = {} end
@@ -4238,7 +4184,7 @@ do
             OnPresetSave = savePreset,
             Toggles = {
                 quickToggle("Pull", "enabled", function(v) if not v then stopCheck() stopPull(false) end end),
-                quickToggle("Freeze -Y", "freezeDown"),
+                quickToggle("Vertical Impulse", "vImpulse"),
                 quickToggle("Dash Profile", "dashProfile"),
                 quickToggle("Auto Dash", "autoDash", function() AutoDash.sync() end),
             },

@@ -28,7 +28,7 @@ M.ES = {
     ["Also jumps right after an uppercut."] = "También salta justo después de un uppercut.", ["Jump Delay"] = "Delay del salto",
     -- Vertical Impulse
     ["Vertical Impulse"] = "Impulso vertical", ["Impulse Strength"] = "Fuerza del impulso", ["Impulse Lift"] = "Elevación del impulso",
-    ["Upward impulses every physics step keep you from sinking during the pull. Replaces the Anti-Gravity force while ON."] = "Impulsos hacia arriba en cada paso de física evitan que te hundas durante el pull. Reemplaza la fuerza de Anti-gravedad mientras está ON.",
+    ["Upward impulses every physics step keep you from sinking during the pull."] = "Impulsos hacia arriba en cada paso de física evitan que te hundas durante el pull.",
     ["How much of the fall each impulse cancels. 100% = you never sink."] = "Cuánta caída cancela cada impulso. 100% = nunca te hundes.",
     ["Holds a slow upward speed during the pull. 0 = just keeps your height."] = "Mantiene una velocidad lenta hacia arriba durante el pull. 0 = solo mantiene tu altura.",
     -- Pull Detection
@@ -184,9 +184,11 @@ M.ES = {
 
 
 
-    -- Anti-Gravity / Zero Velocity On Snap
-    ["Anti-Gravity"] = "Anti-gravedad", ["Cancels gravity while pulling. 0% = off."] = "Cancela la gravedad al hacer pull. 0% = apagado.",
-    ["Freeze -Y"] = "Congelar -Y", ["While pulling you can't go down, only up. Forces Anti-Gravity to 100%."] = "Durante el pull no puedes bajar, solo subir. Fuerza la anti-gravedad al 100%.",
+    -- Max Force / Zero Velocity On Snap
+    ["Max Force"] = "Fuerza máxima", ["Max Force Multiplier"] = "Multiplicador de fuerza máxima",
+    ["Smooth"] = "Suave", ["Default"] = "Por defecto", ["Aggressive"] = "Agresivo", ["Extreme"] = "Extremo", ["Infinite"] = "Infinito", ["Dash"] = "Dash",
+    ["Force limit of the pull constraint on X, Y and Z (Magnetic V2 / V7). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."] = "Límite de fuerza del constraint del pull en X, Y y Z (Magnetic V2 / V7). Suave 1e5, Por defecto 1e6, Agresivo 1e7, Extremo 1e8, Infinito = sin límite, Dash = el límite del propio dash del juego. La Y sostiene tu altura y se suelta mientras subes (saltos).",
+    ["Multiplies the Max Force type. Default x2 = 2e6. Infinite ignores it."] = "Multiplica el tipo de fuerza máxima. Por defecto x2 = 2e6. Infinito lo ignora.",
     ["Vertical"] = "Vertical",
     ["What the snap zeroes. Pick any: Horizontal = X/Z, Vertical = Y, Angular = spin."] = "Qué pone a 0 el snap. Elige varios: Horizontal = X/Z, Vertical = Y, Angular = giro.",
     ["Where you aim. Pick several to aim at their midpoint. Neck = where head meets torso."] = "Dónde apuntas. Elige varios para apuntar a su punto medio. Cuello = donde la cabeza se une al torso.",
