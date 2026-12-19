@@ -188,6 +188,8 @@ M.ES = {
     ["Max Force"] = "Fuerza máxima", ["Max Force Multiplier"] = "Multiplicador de fuerza máxima",
     ["Smooth"] = "Suave", ["Default"] = "Por defecto", ["Aggressive"] = "Agresivo", ["Extreme"] = "Extremo", ["Infinite"] = "Infinito", ["Dash"] = "Dash",
     ["Force limit of the pull constraint on X, Y and Z (Magnetic V2 / V7). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."] = "Límite de fuerza del constraint del pull en X, Y y Z (Magnetic V2 / V7). Suave 1e5, Por defecto 1e6, Agresivo 1e7, Extremo 1e8, Infinito = sin límite, Dash = el límite del propio dash del juego. La Y sostiene tu altura y se suelta mientras subes (saltos).",
+    ["Y Debug Log"] = "Registro de Y", ["Records height, vertical speed and Humanoid state every frame of each pull (saved to PrismaticHub_Y_log.txt)."] = "Anota altura, velocidad vertical y estado del Humanoid en cada frame de cada pull (se guarda en PrismaticHub_Y_log.txt).",
+    ["Copy Y Log"] = "Copiar registro de Y", ["Copies the log of the last pull to the clipboard."] = "Copia al portapapeles el registro del último pull.",
     ["Multiplies the Max Force type. Default x2 = 2e6. Infinite ignores it."] = "Multiplica el tipo de fuerza máxima. Por defecto x2 = 2e6. Infinito lo ignora.",
     ["Vertical"] = "Vertical",
     ["What the snap zeroes. Pick any: Horizontal = X/Z, Vertical = Y, Angular = spin."] = "Qué pone a 0 el snap. Elige varios: Horizontal = X/Z, Vertical = Y, Angular = giro.",

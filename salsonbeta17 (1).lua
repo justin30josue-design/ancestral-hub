@@ -236,6 +236,9 @@ local S = {
     --   maxForceMult = multiplicador del valor del tipo (x2 sobre Default = 2e6). Infinite lo ignora.
     --   En Y el constraint sostiene tu altura (velocidad vertical = Impulse Lift) y se suelta mientras subes (salto / Frog Jump).
     maxForceType = "Default", maxForceMult = 1,
+    -- Y Debug Log: durante cada pull anota por frame la altura, la velocidad vertical, el estado del Humanoid y si tu cliente simula el root
+    -- (RecvAge = 0). El log del ultimo pull se guarda en PrismaticHub_Y_log.txt y el boton "Copy Y Log" lo copia.
+    yDebug = false,
     -- Vertical Impulse: cada paso de fisica del pull se da un impulso hacia arriba (ApplyImpulse) que frena
     -- la caida y cancela la gravedad de ese paso, asi no te hundes. vImpulsePower = % de la caida que cancela cada impulso (100 = nunca bajas),
     -- vImpulseLift = velocidad vertical (studs/s) que se mantiene (0 = solo sostiene tu altura). Subir (salto / Frog Jump) no se toca.
@@ -291,7 +294,7 @@ local PERSIST = {
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "lineOfSight", "smooth", "smoothAmount", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "magnetBlend", "magnetSmooth", "magnetDamp", "flow", "natural", "naturalAmount", "v3Responsiveness", "v4Stiffness", "v4Damping", "v5Responsiveness", "v5Grip", "v6Force", "v6Visible", "v7Sync", "maxForceType", "maxForceMult", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
+    "magnetBlend", "magnetSmooth", "magnetDamp", "flow", "natural", "naturalAmount", "v3Responsiveness", "v4Stiffness", "v4Damping", "v5Responsiveness", "v5Grip", "v6Force", "v6Visible", "v7Sync", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
@@ -672,6 +675,16 @@ do
 end
 
 local function clearLinearMotion()
+    if Move.dbgConn then -- Y Debug Log: cierra el log del pull que termina
+        Move.dbgConn:Disconnect()
+        Move.dbgConn = nil
+        local rows = Move.dbgRows
+        Move.dbgRows = nil
+        if rows and #rows > 0 then
+            Move.yLog = "-- Y debug (1 fila por Heartbeat durante el pull)\n" .. table.concat(rows, "\n")
+            if writefile then pcall(writefile, "PrismaticHub_Y_log.txt", Move.yLog) end
+        end
+    end
     if Move.impConn then
         Move.impConn:Disconnect()
         Move.impConn = nil
@@ -853,6 +866,29 @@ local function setupLinearMotion(root, inert, useForce, useSpring, useLine, useR
             end
         end)
         Move.impConn = conn
+    end
+
+    -- Y Debug Log (ver S.yDebug): una fila por Heartbeat mientras dura el pull
+    if S.yDebug then
+        local rows, tStart, n = {}, os.clock(), 0
+        local conn
+        conn = RunService.Heartbeat:Connect(function()
+            local r = getRoot()
+            if not r or Move.dbgConn ~= conn then conn:Disconnect() return end
+            n += 1
+            local v = r.AssemblyLinearVelocity
+            local hum = r.Parent and r.Parent:FindFirstChildOfClass("Humanoid")
+            local lvv = pullLinearVel
+            local f = lvv and lvv.Parent and lvv.MaxAxesForce
+            rows[n] = string.format("#%03d | t=%.3fs | Y=%.2f | vY=%.2f | vXZ=%.1f | Hum=%s | RecvAge=%.3f | LV=%s F=(%s,%s,%s) | Imp=%s | Mode=%s",
+                n, os.clock() - tStart, r.Position.Y, v.Y, math.sqrt(v.X * v.X + v.Z * v.Z),
+                hum and tostring(hum:GetState()):gsub("Enum.HumanoidStateType.", "") or "?",
+                r.ReceiveAge or -1,
+                (lvv and lvv.Parent and lvv.Enabled) and "on" or "off",
+                f and string.format("%g", f.X) or "-", f and string.format("%g", f.Y) or "-", f and string.format("%g", f.Z) or "-",
+                Move.impConn and "on" or "off", tostring(S.mode))
+        end)
+        Move.dbgConn, Move.dbgRows = conn, rows
     end
     return lv
 end
@@ -3716,6 +3752,13 @@ tabMain:Build({
     desc(pick("Max Force", "maxForceType", {"Smooth", "Default", "Aggressive", "Extreme", "Infinite", "Dash"}),
         "Force limit of the pull constraint on X, Y and Z (Magnetic V2 / V7). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."),
     desc(sld("Max Force Multiplier", "maxForceMult", 0.5, 10, 0.5, function(v) return string.format("x%g", v) end), "Multiplies the Max Force type. Default x2 = 2e6. Infinite ignores it."),
+    desc(tog("Y Debug Log", "yDebug"), "Records height, vertical speed and Humanoid state every frame of each pull (saved to PrismaticHub_Y_log.txt)."),
+    {Type = "Button", Title = "Copy Y Log", Desc = "Copies the log of the last pull to the clipboard.", Label = "COPY", Callback = function()
+        local clip = setclipboard or toclipboard or (Clipboard and Clipboard.set)
+        if not Move.yLog then notify("Y Debug Log", "No log yet: turn on Y Debug Log and do a pull", {Kind = "warn", Duration = 4}) return end
+        local ok = clip and pcall(clip, Move.yLog)
+        notify("Y Debug Log", ok and "Log copied" or "No clipboard here: see PrismaticHub_Y_log.txt", {Kind = ok and "success" or "warn", Duration = 4})
+    end},
     desc(tog("Vertical Impulse", "vImpulse"), "Upward impulses every physics step keep you from sinking during the pull."),
     desc(sld("Impulse Strength", "vImpulsePower", 0, 100, 5, pct), "How much of the fall each impulse cancels. 100% = you never sink."),
     desc(sld("Impulse Lift", "vImpulseLift", 0, 20, 0.5, function(v) return string.format("%.1f studs/s", v) end), "Holds a slow upward speed during the pull. 0 = just keeps your height."),
