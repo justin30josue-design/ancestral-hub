@@ -34,6 +34,18 @@
     beta32: Anti-Gravity and Freeze -Y removed. New Max Force types (Smooth 1e5 / Default 1e6 / Aggressive 1e7 / Extreme 1e8 / Infinite / Dash) x a Max Force
             multiplier (x2 on Default = 2e6); the force now applies on X, Y and Z (Magnetic V2 / V7)
 
+    beta33: PULL REBUILD. Only three pulls are left: Magnetic V1 (AssemblyLinearVelocity), Magnetic V2 (LinearVelocity constraint)
+            and Strength V1 (Ego Dash Hub: its own speed = Pull Strength, 15-100 step 1). Pull V3-V7, Dash Profile, Line of Sight, Magnet Damping
+            and the Trajectory / Sweep detections are gone. All three aim with IK (analytic intercept + turn limit + reach limit).
+            Pull Detection: Facing (kept) or the new Raycast (ray along the dash, must
+            touch the enemy within Check Length = 1.5 studs, one ray every Raycast Interval frames, default 2). Settings > General > Pull: Sync ON / OFF,
+            Detection Mode, Raycast Interval. PullDetect.lua is no longer needed.
+    beta35: IK / slerp: el giro del IK es un slerp plano (atan2 / cos / sin, sin CFrame) en los tres pulls; el IK calcula el tiempo de contacto con la velocidad
+            real del frame anterior; Inertia suma la velocidad del objetivo (feedforward) para seguir pegado a uno que corre
+    beta34: PULL REBUILD v2 (correcciones al beta33): Magnetic V1 / V2 usan Pull Speed (ya no la velocidad del dash); Braking (stepped decay del dash)
+            ON / OFF, apagado por defecto; Strength V1 recibe el Smooth End de Ego Dash Hub y gira la direccion con slerp (CFrame:Lerp); vuelven
+            Deceleration / Smooth / Curve / Flow / Natural Pull / Magnet Blend (solo se queda fuera el Pull Damping del Blend)
+
     Original logic: Astral (@lanzintherandom)  |  Made by Ego
     UI: EgoUI (loaded from GitHub, cached on disk)
 
@@ -157,41 +169,31 @@ local OLD_SAVE_FILE = "ClaudeMaxxing_v8.json" -- archivo de ajustes de antes del
 local S = {
     -- targetPart (multi): set {Head = true, Neck = true, Torso = true}. Con varios apunta al PUNTO MEDIO de las partes elegidas
     enabled = true, dashCancel = true, deceleration = true, targetPart = {Torso = true},
-    -- mode: "Magnetic V1" (AssemblyLinearVelocity directo) / "Magnetic V2" (LinearVelocity) / "Magnetic V3" (VectorForce) / V4 (SpringConstraint) / V5 (LineForce) / V6 (RopeConstraint). Ya no existe Teleport:
-    -- los guardados antiguos ("Magnetic" / "Teleport") pasan a V2, que es como funcionaba el pull hasta ahora.
+    -- mode: "Magnetic V1" (AssemblyLinearVelocity directo, a Pull Speed) / "Magnetic V2" (LinearVelocity, a Pull Speed) /
+    -- "Strength V1" (Ego Dash Hub: velocidad propia = pullStrength). Los tres apuntan con IK; el frenado con el stepped decay es opcional (brake).
+    -- Pull V3-V7 ya no existen: los guardados con uno de ellos (y los antiguos "Magnetic" / "Teleport") pasan a V2.
     mode = "Magnetic V2",
+    -- Strength V1: su propia velocidad (studs/s), de 15 a 100 de 1 en 1
+    pullStrength = 35,
+    -- Smooth End (de Ego Dash Hub, solo Strength V1): el pull se apaga con smoothstep en el ultimo 35% de Pull Duration y se suaviza a menos de 1 stud
+    smoothEnd = true,
+    -- Braking (stepped decay de los tres pulls): la velocidad baja x0.95 cada tick de 1/60 s y termina con el frenazo final en escalones. Apagado por defecto.
+    brake = false,
+    -- Sync (Settings > General > Pull), solo cuenta con Braking ON:
+    --   ON  = los escalones caen en los mismos ticks que los de tu dash (reloj del dash)
+    --   OFF = los escalones se cuentan desde que empieza el pull
+    sync = true,
     -- Natural Pull: aceleracion limitada + frenado continuo hacia el objetivo (ver step). naturalAmount 0-100 = lo suave que es.
     natural = true, naturalAmount = 40,
-    -- Dash Profile: replica la curva de velocidad de un dash real (captura del VelocityProfiler: 0.75 s, pico 141 studs/s):
-    --   subida casi instantanea (dpRamp ms) -> caida exponencial de la velocidad (dpDecay = 1/s, el dash real da ~3.06) -> frenazo final (dpBrake ms).
-    -- El pico es Pull Speed y el frenazo final cae al terminar Pull Duration (0.75 s = el dash completo). Reemplaza Deceleration / Smooth /
-    -- Natural Pull / Magnet Blend mientras esta ON.
-    dashProfile = false, dpRamp = 40, dpDecay = 3.06, dpBrake = 60,
-    -- Ajustes extra de Dash Profile (medidos en el log de 3 dashes: Dash_velocity.txt):
-    --   dpStart  = % de la velocidad pico con el que arranca (el primer muestreo del dash real ya va al 27-47%)
-    --   dpHold   = ms que se queda en el pico antes de empezar a bajar (~10 ms en el log)
-    --   dpStepped / dpTick = la velocidad baja en ESCALONES, un escalon por tick de juego (el dash real multiplica x0.95 a 60 Hz)
-    --   dpBrakeCurve = forma del frenazo final (1 = recto, 2 = cuadratico como el real, 3 = cola larga)
-    --   dpPower  = % del Pull Speed que usa el perfil (100 = el pico es exactamente Pull Speed)
-    dpStart = 35, dpHold = 10, dpStepped = false, dpTick = 60, dpBrakeCurve = 2, dpPower = 100,
-    -- v3Responsiveness: solo Magnetic V3 (VectorForce). Ganancia de la fuerza (5-200): la fuerza intenta igualar la velocidad deseada en
-    -- 1/valor segundos (60 = ~1 frame, firme; 5 = 0.2 s, mucho mas blando). Mas alto = mas seco, mas bajo = mas suave
-    v3Responsiveness = 60,
-    -- Magnetic V4 (SpringConstraint): un resorte real entre tu root y un ancla invisible que va por delante siguiendo la velocidad deseada.
-    --   v4Stiffness = frecuencia natural del resorte en rad/s (5-120): rigidez = w^2 * masa. Mas alto = te sigue mas pegado.
-    --   v4Damping   = amortiguacion en % (10-200): 100 = critica (sin rebote), menos = rebota / se pasa un poco, mas = mas lento.
-    v4Stiffness = 40, v4Damping = 90,
-    -- Magnetic V5 (LineForce): una fuerza a lo largo de la linea entre tu root y un ancla invisible puesta en la direccion en que quieres acelerar.
-    --   v5Responsiveness = en cuanto tiempo iguala la velocidad deseada (5-200, como V3).
-    --   v5Grip = % del desvio lateral que la fuerza corrige (0 = imán puro, sigues derivando; 100 = clavado a la linea).
-    -- Magnetic V6 (RopeConstraint): una cuerda atada al objetivo; el cabrestante (winch) la acorta a la velocidad deseada.
-    --   v6Force = fuerza maxima del cabrestante como aceleracion en studs/s^2 (500-20000); v6Visible = dibujar la cuerda (solo la ves tu).
-    v5Responsiveness = 40, v5Grip = 50, v6Force = 6000, v6Visible = false,
-    -- Magnetic V7 (curva del propio dash, sin Dash Profile): el pull conserva la velocidad del dash, la redirige al objetivo y le SUMA pullSpeed como impulso extra;
-    -- todo frena con el stepped decay del dash (x0.95 por tick de 1/60 s + el frenazo final en escalones).
-    --   v7Sync = ON: se ata al reloj del dash (la velocidad se lee de la curva del dash en el instante t del pull y los escalones siguen los ticks del dash)
-    --            OFF: usa tu velocidad actual en el pull y cuenta sus propios escalones desde ahi
-    v7Sync = true,
+    -- Smooth: mezcla el perfil lineal con una curva (Curve). smoothAmount = intensidad
+    smooth = true, smoothAmount = 50,
+    -- Magnet Blend (adaptado de A2): la velocidad del pull se mezcla con la que ya llevas. magnetSmooth = % de mezcla por frame a 60 FPS.
+    -- (el Pull Damping se elimino: la mezcla ya no amortigua)
+    magnetBlend = true, magnetSmooth = 60,
+    -- Flow: suaviza la DIRECCION (curvas naturales si el objetivo se mueve) y la aceleracion inicial. 0 = apagado, 100 = lo mas fluido.
+    flow = 50,
+    -- Curve: forma del arranque y del frenado cuando Smooth esta ON (Linear / In / Out / In-Out / Expo)
+    curve = "In-Out",
     manualPullVisible = true, manualPullLocked = false, manualPullSize = 64,
     manualPullPosX = 0.84, manualPullPosY = 0.66,
     buttonTransparency = 0.08, roundness = 28,
@@ -202,8 +204,8 @@ local S = {
     headless = false, korblox = false,
     fontsEnabled = true, fontSelected = "", fontSize = 100,
     -- Solo se cambian desde aqui (no estan en la UI ni se guardan): hideGhosts, tpSnap
-    hideGhosts = true, predictTarget = true, lineOfSight = true,
-    tpSnap = true, smooth = true, smoothAmount = 50,
+    hideGhosts = true, predictTarget = true,
+    tpSnap = true,
     platform = true, platformY = 0, -- platformY = studs hacia abajo
     -- Noclip por partes: con noclipAll encendido se atraviesa con todo el cuerpo (como antes)
     -- noclipMethod: "NoCollisionConstraint" = solo dejas de chocar con el objetivo (el suelo y las paredes siguen igual);
@@ -213,9 +215,6 @@ local S = {
     noclipArms = true, noclipLegs = true, noclipAccessories = true,
     -- Inercia: al terminar el pull sigue empujando hacia el objetivo y baja a 0
     inertia = false, inertiaAmount = 30, inertiaTime = 0.15,
-    -- Magnet Blend (adaptado de A2): la velocidad del pull se mezcla con la que ya llevas y se amortigua en X/Z
-    -- magnetSmooth = % de mezcla por frame a 60 FPS (A2 usaba 0.60) | magnetDamp = % de velocidad que se conserva (A2 usaba 0.85)
-    magnetBlend = true, magnetSmooth = 60, magnetDamp = 85,
     -- Frog Jump (de Ego Dash Hub): saltos extra en el aire justo despues del pull
     frogJump = true, frogWindow = 0.8, frogJumps = 2, frogPower = 1,
     -- Lock-On (de Ego Dash Hub): gira SOLO el personaje hacia el objetivo, la camara no se toca. Sin "Lock Duration":
@@ -228,10 +227,7 @@ local S = {
     -- La transparencia (dcButtonTransparency) es solo del fondo: el borde no cambia.
     dcButtonVisible = true, dcButtonLocked = false, dcButtonSize = 64, dcButtonRoundness = 28, dcButtonTransparency = 0.08,
     dcButtonPosX = 0.84, dcButtonPosY = 0.34, dcMode = "Normal",
-    -- Flow: pull fluido y natural. Suaviza la DIRECCION (curvas naturales si el objetivo se mueve, y el arranque sale
-    -- desde la direccion que ya llevabas) y la aceleracion inicial. 0 = apagado, 100 = lo mas fluido.
-    flow = 50,
-    -- Max Force (Magnetic V2 / V7, los que se aplican con un LinearVelocity): fuerza maxima del constraint en X, Y y Z.
+    -- Max Force (Magnetic V2, el que se aplica con un LinearVelocity): fuerza maxima del constraint en X, Y y Z.
     --   maxForceType = Smooth 1e5 / Default 1e6 / Aggressive 1e7 / Extreme 1e8 / Infinite (sin limite) / Dash (el limite del constraint del dash del juego)
     --   maxForceMult = multiplicador del valor del tipo (x2 sobre Default = 2e6). Infinite lo ignora.
     --   En Y el constraint sostiene tu altura (velocidad vertical = Impulse Lift) y se suelta mientras subes (salto / Frog Jump).
@@ -263,15 +259,13 @@ local S = {
     absSync = true, absSyncXZ = 1, absSyncY = 1, absSyncLerp = 0.05,
     -- Hitbox (Hitbox.lua): colliders invisibles pegados a los demas jugadores. Se carga al arrancar.
     hitbox = true,
-    -- Pull Detection (PullDetect.lua): cuando arranca el pull tras el dash. Facing = la caja de antes; Trajectory = punto de maximo acercamiento;
-    -- Sweep = caja lanzada a lo largo del dash; pdReach = alcance (studs), pdLead = cuanto mira hacia delante (s), pdSweepWidth = ancho de la caja
-    detectMode = "Trajectory + Sweep", pdReach = 3, pdLead = 0.06, pdSweepWidth = 4,
+    -- Pull Detection: cuando arranca el pull tras el dash. detectMode = "Facing" (la caja de siempre: Check Length x Check Width) o "Raycast"
+    -- (un rayo a lo largo de tu dash; solo cuenta si toca al objetivo a <= Check Length studs). raycastInterval = cada cuantos frames se lanza el rayo.
+    detectMode = "Facing", raycastInterval = 2,
     -- Presets de la isla (toca la isla): preset = el activo; presets = lo que guardaste manteniendo pulsado un chip (si no, los de fabrica)
     preset = "", presets = {},
     -- Idioma de la interfaz: "English" (por defecto) o "Spanish"; se cambia en Settings
     language = "English",
-    -- Curve: forma del arranque y del frenado cuando Smooth esta ON (Linear / In / Out / In-Out / Expo)
-    curve = "In-Out", -- In-Out = smoothstep (como antes)
     pingComp = true, pingCompAmount = 100,
     -- Apariencia (las gestiona EgoUI; Blur apagado por defecto para no tapar el juego)
     Theme = "Mint", Transparency = 0.04, Blur = false, BlurAmount = 10, UIScale = 1, Corner = 25,
@@ -284,27 +278,26 @@ local S = {
     },
 }
 local PERSIST = {
-    "dashCancel", "deceleration", "mode", "targetPart",
+    "dashCancel", "mode", "targetPart",
     "manualPullVisible", "manualPullLocked", "manualPullSize", "manualPullPosX", "manualPullPosY",
     "buttonTransparency", "roundness",
     "range", "pullSpeed", "pullDuration", "noclipExtra", "heightClearance",
     "windowStart", "windowEnd", "stickDistance", "checkLength", "checkWidth",
     "Theme", "Transparency", "Blur", "BlurAmount", "UIScale", "Corner", "Animations", "Sheen", "Notify", "Island", "audio",
     "guiKey", "masterKey", "pullKey", "cancelKey",
-    "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "lineOfSight", "smooth", "smoothAmount", "pingComp", "pingCompAmount", "platform", "platformY",
+    "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "magnetBlend", "magnetSmooth", "magnetDamp", "flow", "natural", "naturalAmount", "v3Responsiveness", "v4Stiffness", "v4Damping", "v5Responsiveness", "v5Grip", "v6Force", "v6Visible", "v7Sync", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
+    "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
     "lockButtonVisible", "lockButtonLocked", "lockButtonSize", "lockButtonPosX", "lockButtonPosY",
     "openBtnSize", "openBtnLocked", "openBtnPosX", "openBtnPosY",
     "dcButtonVisible", "dcButtonLocked", "dcButtonSize", "dcButtonRoundness", "dcButtonTransparency", "dcButtonPosX", "dcButtonPosY", "dcMode",
-    "curve", "language",
-    "dashProfile", "dpRamp", "dpDecay", "dpBrake", "dpStart", "dpHold", "dpStepped", "dpTick", "dpBrakeCurve", "dpPower",
+    "language",
     "autoDash", "autoDashDelay", "autoDashCooldown", "autoJump", "autoJumpDelay", "autoJumpPower",
-    "absSync", "absSyncXZ", "absSyncY", "absSyncLerp", "hitbox", "detectMode", "pdReach", "pdLead", "pdSweepWidth",
+    "absSync", "absSyncXZ", "absSyncY", "absSyncLerp", "hitbox", "detectMode", "raycastInterval",
     "preset", "presets", "lookVersion",
 }
 
@@ -322,6 +315,7 @@ pcall(function()
         local raw = readfile(path)
         local data = HttpService:JSONDecode(raw)
         if path == OLD_SAVE_FILE and writefile then pcall(writefile, SAVE_FILE, raw) end
+        if type(data.v7Sync) == "boolean" then S.sync = data.v7Sync end -- el Sync de antes (era solo de V7) pasa a ser el de los tres pulls
         for _, k in ipairs(PERSIST) do
             local dv = data[k]
             if dv ~= nil then
@@ -403,7 +397,14 @@ do
     S.zeroVelMode = normSet(z, {"Horizontal", "Vertical", "Angular"}, {Horizontal = true, Vertical = true, Angular = true})
     S.targetPart = normSet(S.targetPart, {"Head", "Neck", "Torso"}, {Torso = true})
     -- Mode: "Teleport" se elimino y "Magnetic" (sin version) era el LinearVelocity de ahora = V2
-    if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Magnetic V3" or S.mode == "Magnetic V4" or S.mode == "Magnetic V5" or S.mode == "Magnetic V6" or S.mode == "Magnetic V7") then S.mode = "Magnetic V2" end
+    -- Rebuild de pulls: solo existen Magnetic V1 / V2 / Strength V1 (V3-V7 pasan a V2); la deteccion es Facing o Raycast (Trajectory / Sweep pasan a Facing)
+    if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Strength V1") then S.mode = "Magnetic V2" end
+    if S.detectMode ~= "Facing" and S.detectMode ~= "Raycast" then S.detectMode = "Facing" end
+    S.pullStrength = math.clamp(math.floor((tonumber(S.pullStrength) or 35) + 0.5), 15, 100)
+    S.raycastInterval = math.max(math.floor((tonumber(S.raycastInterval) or 2) + 0.5), 1)
+    S.sync = S.sync ~= false
+    S.brake = S.brake == true
+    S.smoothEnd = S.smoothEnd ~= false
 end
 
 if S.abRotateMethod ~= "BodyGyro" and S.abRotateMethod ~= "Camera" then S.abRotateMethod = "BodyGyro" end
@@ -496,7 +497,6 @@ end
 -- =====================================================================
 local character, rootPart
 local dashVelocity, rootChildConn, animConn, humDiedConn
-local PullDetect -- se crea mas abajo (Remote.make); detectPull lo usa
 local npcList = {}
 local isChecking = false
 local checkConn = nil
@@ -558,7 +558,7 @@ local function noop() end
 local Move = {endLock = noop, frogStart = noop, pullEnded = noop, reset = noop, unload = noop,
     lockChanged = noop, applyLockStyle = noop, applyFunStyle = noop, toggleLock = noop,
     tgt = {},                  -- cache de Target (ver selTargets)
-    v7 = {}}                   -- Magnetic V7: reloj del dash, snapshot de velocidad y propiedades del dash (ver abajo)
+    dash = {}}                 -- reloj del dash: curva, snapshot de velocidad y propiedades del dash (ver abajo)
 
 
 local function getRoot()
@@ -572,24 +572,24 @@ local function setHorizontalVelocityZero(r)
 end
 
 -- =====================================================================
--- MAGNETIC V7: curva del propio dash (sin Dash Profile)
+-- RELOJ Y CURVA DEL DASH (el stepped decay de los tres pulls)
 -- Medida en Dash_velocity.txt (el dash real, t desde que empieza a moverse): sube en ~0.03 s hasta el pico (141.47 studs/s), se queda
 -- hasta el primer escalon (t = 0.04 s) y cada tick de 1/60 s multiplica x0.95 (34 escalones: 141.47 -> 24.73); despues frena en escalones
 -- x0.62, x0.38, x0.17, x0.05, 0. dashSpeed(td) devuelve exactamente esa curva (con td = segundos desde que el dash empezo a moverse).
 -- =====================================================================
 do
-    local V7 = Move.v7
+    local DC = Move.dash
     local PEAK, TICK, DECAY = 141.47, 60, 0.95
     local RAMP, F0, FIRST_STEP, STEPS = 0.03, 0.466, 0.04, 34
     local BRAKE = {0.62, 0.38, 0.17, 0.05, 0}
     local START_LAG = 0.0535 -- el dash del log empieza a moverse 0.0535 s despues de la animacion (solo si no se vio su LinearVelocity)
     local MAX_AGE = 1.0      -- pasado este tiempo desde el dash ya no hay dash que sincronizar
-    V7.PEAK, V7.TICK, V7.DECAY = PEAK, TICK, DECAY
+    DC.PEAK, DC.TICK, DC.DECAY = PEAK, TICK, DECAY
 
     local cumBrake, acc = {}, 1
     for i, f in ipairs(BRAKE) do acc *= f cumBrake[i] = acc end
 
-    function V7.dashSpeed(td)
+    function DC.dashSpeed(td)
         if td < 0 then return 0 end
         if td < RAMP then return PEAK * (F0 + (1 - F0) * td / RAMP) end
         if td < FIRST_STEP then return PEAK end
@@ -599,7 +599,7 @@ do
     end
 
     -- frenazo final del pull con la misma forma escalonada del dash: factor 1 -> 0 en los ultimos #BRAKE ticks
-    function V7.endBrake(left)
+    function DC.endBrake(left)
         local window = #BRAKE / TICK
         if left >= window then return 1 end
         local idx = math.clamp(math.floor((window - math.max(left, 0)) * TICK) + 1, 1, #BRAKE)
@@ -607,12 +607,12 @@ do
     end
 
     -- instante en que el dash empezo a moverse (nil si no hay dash reciente)
-    function V7.moveStart(now)
+    function DC.moveStart(now)
         local t0
-        if V7.moveT0 and (not V7.animT0 or V7.moveT0 >= V7.animT0 - 0.05) then
-            t0 = V7.moveT0
-        elseif V7.animT0 then
-            t0 = V7.animT0 + START_LAG
+        if DC.moveT0 and (not DC.animT0 or DC.moveT0 >= DC.animT0 - 0.05) then
+            t0 = DC.moveT0
+        elseif DC.animT0 then
+            t0 = DC.animT0 + START_LAG
         end
         if t0 and now - t0 >= -0.05 and now - t0 <= MAX_AGE then return t0 end
         return nil
@@ -620,7 +620,7 @@ do
 
     -- velocidad horizontal que llevas AHORA (la del propio dash si su constraint sigue vivo). Hay que tomarla antes de Dash Cancel,
     -- que pone la velocidad a 0.
-    function V7.takeSnap()
+    function DC.takeSnap()
         local r = getRoot()
         if not r then return end
         local speed
@@ -636,11 +636,11 @@ do
             local lv = r.AssemblyLinearVelocity
             speed = Vector3.new(lv.X, 0, lv.Z).Magnitude
         end
-        V7.snap = {t = os.clock(), speed = speed}
+        DC.snap = {t = os.clock(), speed = speed}
     end
 
     -- propiedades del dash del juego: limite de fuerza de su LinearVelocity / BodyVelocity (lo usa el tipo "Dash" de Max Force)
-    function V7.readProps(inst)
+    function DC.readProps(inst)
         local ok, limit = pcall(function()
             if inst:IsA("LinearVelocity") then
                 local mode = inst.ForceLimitMode
@@ -653,10 +653,10 @@ do
                 return math.max(f.X, f.Z)
             end
         end)
-        if ok and type(limit) == "number" and limit > 0 then V7.props = {limit = limit} end
+        if ok and type(limit) == "number" and limit > 0 then DC.props = {limit = limit} end
     end
 
-    function V7.reset() V7.moveT0, V7.animT0, V7.snap = nil, nil, nil end
+    function DC.reset() DC.moveT0, DC.animT0, DC.snap = nil, nil, nil end
 end
 
 -- Max Force del LinearVelocity del pull: tipo x multiplicador. Se aplica a X, Y y Z.
@@ -665,7 +665,7 @@ do
     function Move.maxForce()
         local base
         if S.maxForceType == "Dash" then
-            local p = Move.v7.props
+            local p = Move.dash.props
             base = p and p.limit or TYPES.Default -- sin dash visto todavia: Default
         else
             base = TYPES[S.maxForceType] or TYPES.Default
@@ -689,27 +689,6 @@ local function clearLinearMotion()
         Move.impConn:Disconnect()
         Move.impConn = nil
     end
-    if Move.force then
-        pcall(function() Move.force:Destroy() end)
-        Move.force = nil
-    end
-    if Move.spring then
-        pcall(function() Move.spring:Destroy() end)
-        Move.spring = nil
-    end
-    if Move.line then
-        pcall(function() Move.line:Destroy() end)
-        Move.line = nil
-    end
-    if Move.rope then
-        pcall(function() Move.rope:Destroy() end)
-        Move.rope = nil
-    end
-    if Move.sanchor then
-        pcall(function() Move.sanchor:Destroy() end)
-        Move.sanchor = nil
-    end
-    Move.ghost, Move.aim = nil, nil
     if pullLinearVel then
         pcall(function() pullLinearVel:Destroy() end)
         pullLinearVel = nil
@@ -720,19 +699,10 @@ local function clearLinearMotion()
     end
 end
 
--- inert = true (Magnetic V1): el LinearVelocity se crea igual pero apagado (sin fuerza). Sirve solo de "ficha" del pull en curso
--- (muchas comprobaciones usan pullLinearVel para saber si el pull sigue vivo / si empezo otro); la velocidad la escribe V1 directo
--- en AssemblyLinearVelocity.
--- useForce = true (Magnetic V3): ademas crea un VectorForce en el root (EgoPullForce). Solo empuja en X/Z (Y = 0, asi la Y sigue siendo
--- del Max Force / Vertical Impulse). step() le cambia Force cada frame: F = masa * (velocidad deseada - velocidad actual) / tiempo.
--- La velocidad deseada sale del mismo pipeline de siempre (Smooth, Flow, Magnet Blend, Natural Pull); solo cambia COMO se aplica.
--- useSpring = true (Magnetic V4): crea un SpringConstraint (EgoPullSpring) entre el root y un ancla invisible (EgoPullSpringAnchor, anclada
--- en el Workspace). applyPullVel mueve el ancla cada frame y ajusta rigidez / amortiguacion segun v4Stiffness / v4Damping y tu masa.
--- useLine = true (Magnetic V5): crea un LineForce (EgoPullLineForce) de tu root hacia el mismo tipo de ancla; applyPullVel pone el ancla en la
--- direccion de la aceleracion deseada y Magnitude = masa * aceleracion.
--- useRope = true (Magnetic V6): crea un RopeConstraint (EgoPullRope) entre tu root y un ancla puesta en el objetivo, con el winch (cabrestante)
--- encendido: applyPullVel ajusta Length (casi tensa), WinchSpeed (= velocidad deseada) y WinchForce (v6Force * tu masa).
-local function setupLinearMotion(root, inert, useForce, useSpring, useLine, useRope)
+-- inert = true (Magnetic V1 / Strength V1): el LinearVelocity se crea igual pero apagado (sin fuerza). Sirve solo de "ficha" del pull en curso
+-- (muchas comprobaciones usan pullLinearVel para saber si el pull sigue vivo / si empezo otro); la velocidad la escribe el pull directo en
+-- AssemblyLinearVelocity. Magnetic V2 lo deja encendido: la velocidad la aplica el constraint.
+local function setupLinearMotion(root, inert)
     clearLinearMotion()
     if not root or not root.Parent then return nil end
 
@@ -754,84 +724,6 @@ local function setupLinearMotion(root, inert, useForce, useSpring, useLine, useR
 
     pullCharAtt = att0
     pullLinearVel = lv
-
-    if useForce then
-        local pf = Instance.new("VectorForce")
-        pf.Name = "EgoPullForce"
-        pf.Attachment0 = att0
-        pf.RelativeTo = Enum.ActuatorRelativeTo.World
-        pf.ApplyAtCenterOfMass = true
-        pf.Force = Vector3.zero
-        pf.Enabled = true
-        pf.Parent = root
-        Move.force = pf
-    end
-
-    if useSpring or useLine or useRope then
-        local an = Instance.new("Part")
-        an.Name = "EgoPullSpringAnchor"
-        an.Anchored = true
-        an.CanCollide = false
-        an.CanQuery = false
-        an.CanTouch = false
-        an.Transparency = 1
-        an.Size = Vector3.new(0.2, 0.2, 0.2)
-        an.CFrame = root.CFrame
-        an.Parent = workspace
-        local att1 = Instance.new("Attachment")
-        att1.Name = "EgoPullSpringAnchorAttachment"
-        att1.Parent = an
-
-        Move.sanchor = an
-        Move.ghost = nil
-        if useSpring then
-        local sp = Instance.new("SpringConstraint")
-        sp.Name = "EgoPullSpring"
-        sp.Attachment0 = att1 -- el ancla es el "Attachment0" para que la fuerza siga siendo siempre sobre tu root (Attachment1)
-        sp.Attachment1 = att0
-        sp.FreeLength = 0
-        sp.LimitsEnabled = false
-        sp.Visible = false
-        sp.Stiffness = 0
-        sp.Damping = 0
-        sp.Enabled = false -- applyPullVel lo enciende con la primera velocidad
-        sp.Parent = root
-        Move.spring = sp
-        end
-        if useLine then
-            local lf = Instance.new("LineForce")
-            lf.Name = "EgoPullLineForce"
-            lf.Attachment0 = att0 -- la fuerza actua sobre tu root, hacia el ancla (Attachment1)
-            lf.Attachment1 = att1
-            lf.Magnitude = 0
-            lf.InverseSquareLaw = false
-            -- propiedades opcionales (segun la version del motor): si alguna no existe, no pasa nada
-            pcall(function() lf.ApplyAtCenterOfMass = true end)
-            pcall(function() lf.ReactionForceEnabled = false end)
-            pcall(function() lf.Visible = false end)
-            lf.Enabled = false -- applyPullVel lo enciende con la primera velocidad
-            lf.Parent = root
-            Move.line = lf
-        end
-        if useRope then
-            local rp = Instance.new("RopeConstraint")
-            rp.Name = "EgoPullRope"
-            rp.Attachment0 = att0
-            rp.Attachment1 = att1
-            rp.Length = 0.3
-            rp.Restitution = 0
-            rp.WinchEnabled = true
-            rp.WinchTarget = 0.3
-            rp.WinchSpeed = 0
-            rp.WinchForce = 0
-            pcall(function() rp.WinchResponsiveness = 200 end)
-            pcall(function() rp.Thickness = 0.12 end)
-            pcall(function() rp.Visible = S.v6Visible and true or false end)
-            rp.Enabled = false -- applyPullVel lo enciende con la primera velocidad
-            rp.Parent = root
-            Move.rope = rp
-        end
-    end
 
     local useImpulse = S.vImpulse and true or false
 
@@ -1253,69 +1145,71 @@ local function isFacingTarget(targetModel)
     return (forwardDist > -0.5 and forwardDist <= S.checkLength) and (sideDist <= S.checkWidth)
 end
 
--- Decide si el pull debe arrancar ya. Facing = la caja de antes; los otros modos los resuelve PullDetect.lua.
--- Si el modulo aun no bajo o fallo, se usa Facing para que el pull nunca se quede sin deteccion.
-local function detectPull(target, dt, pos)
-    if S.detectMode == "Facing" or not PullDetect then return isFacingTarget(target) end
-    local engine = PullDetect.get()
-    if not engine then return isFacingTarget(target) end
-    local ok, hit = pcall(engine.check, target, dt, pos)
-    if ok then return hit == true end
+-- Decide si el pull debe arrancar ya. Se llama cada frame dentro de la ventana de deteccion (Window Start - Window End, a <= Stick Distance).
+-- S.detectMode (se cambia en Settings > General > Pull):
+--   Facing  = la caja de siempre delante de ti (isFacingTarget: Check Length x Check Width).
+--   Raycast = un rayo desde tu root en la direccion de tu dash. Solo cuenta si el rayo TOCA al objetivo y el golpe esta a <= Check Length
+--             studs de ti (1.5 por defecto): si lo toca pero mas lejos, no arranca. El rayo se lanza cada Raycast Interval frames
+--             (2 por defecto, minimo 1); en los frames intermedios no se hace nada (cuesta cero).
+--             El filtro es SOLO el modelo del objetivo (Include), asi que las paredes no tapan el rayo y los colliders de Hitbox.lua
+--             (hijos del cuerpo) tambien cuentan. El RaycastParams se crea una vez y el filtro solo se reasigna si cambia el objetivo.
+local Detect = {frames = math.huge}
+
+-- al empezar cada ventana de deteccion: el primer frame lanza el rayo sin esperar al intervalo
+function Detect.reset()
+    Detect.frames = math.huge
+    Detect.target = nil
+end
+
+function Detect.raycast(targetModel)
+    local root = getRoot()
+    if not root or not targetModel then return false end
+    local interval = math.max(math.floor((tonumber(S.raycastInterval) or 2) + 0.5), 1)
+    Detect.frames += 1
+    if Detect.frames < interval then return false end
+    Detect.frames = 0
+
+    -- direccion del rayo: tu movimiento horizontal (el dash); si el motor aun no lo refleja se lee del constraint del dash;
+    -- y si todavia no te mueves, hacia donde miras
+    local v = root.AssemblyLinearVelocity
+    local dir = Vector3.new(v.X, 0, v.Z)
+    if dir.Magnitude < 5 then
+        local dv = dashVelocity
+        if dv and dv.Parent then
+            local okV, val = pcall(function()
+                if dv:IsA("LinearVelocity") then return dv.VectorVelocity end
+                return dv.Velocity
+            end)
+            if okV and typeof(val) == "Vector3" then dir = Vector3.new(val.X, 0, val.Z) end
+        end
+    end
+    if dir.Magnitude < 1 then
+        local look = root.CFrame.LookVector
+        dir = Vector3.new(look.X, 0, look.Z)
+    end
+    if dir.Magnitude < 0.001 then return false end
+
+    local params = Detect.params
+    if not params then
+        params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Include
+        params.IgnoreWater = true
+        Detect.params = params
+    end
+    if Detect.target ~= targetModel then
+        Detect.target = targetModel
+        params.FilterDescendantsInstances = {targetModel}
+    end
+
+    local range = math.max(tonumber(S.checkLength) or 1.5, 0.1)
+    local length = math.max(tonumber(S.stickDistance) or 6.5, range) -- el rayo llega hasta el limite de la ventana; el rango lo decide Check Length
+    local hit = Workspace:Raycast(root.Position, dir.Unit * length, params)
+    return hit ~= nil and hit.Distance <= range
+end
+
+local function detectPull(target)
+    if S.detectMode == "Raycast" then return Detect.raycast(target) end
     return isFacingTarget(target)
-end
-
-local LOS = {}
-
-function LOS.buildFilter()
-    local list = {character}
-    local thrown = Workspace:FindFirstChild("Thrown")
-    if thrown then list[#list + 1] = thrown end
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr.Character then list[#list + 1] = plr.Character end
-    end
-    for _, npcRoot in ipairs(npcList) do
-        if npcRoot and npcRoot.Parent and npcRoot.Parent ~= Workspace then
-            list[#list + 1] = npcRoot.Parent
-        end
-    end
-    return list
-end
-
-function LOS.visible(origin, targetModel, filter)
-    local points = {}
-    local hrp = targetModel:FindFirstChild("HumanoidRootPart")
-    local head = targetModel:FindFirstChild("Head")
-    if hrp then points[#points + 1] = hrp.Position end
-    if head then points[#points + 1] = head.Position end
-    if #points == 0 then return true end
-
-    local params = RaycastParams.new()
-    params.FilterType = Enum.RaycastFilterType.Exclude
-    params.IgnoreWater = true
-    pcall(function() params.RespectCanCollide = true end)
-
-    for _, pt in ipairs(points) do
-        local ex = table.clone(filter)
-        local clear = true
-        for _ = 1, 6 do
-            local dir = pt - origin
-            local len = dir.Magnitude
-            if len <= 0.5 then break end
-            params.FilterDescendantsInstances = ex
-            local hit = Workspace:Raycast(origin, dir.Unit * (len - 0.25), params)
-            if not hit then break end
-            local inst = hit.Instance
-            local transp = inst:IsA("Terrain") and 0 or inst.Transparency
-            if transp >= 0.9 then
-                ex[#ex + 1] = inst
-            else
-                clear = false
-                break
-            end
-        end
-        if clear then return true end
-    end
-    return false
 end
 
 local function findClosest(rangeOverride)
@@ -1326,24 +1220,13 @@ local function findClosest(rangeOverride)
     local shortestDistance = math.huge
     local closestModel = nil
 
-    local losFilter, losOrigin
-    local function canSee(model)
-        if not S.lineOfSight then return true end
-        if not losFilter then
-            losFilter = LOS.buildFilter()
-            local head = character and character:FindFirstChild("Head")
-            losOrigin = head and head.Position or myPos
-        end
-        return LOS.visible(losOrigin, model, losFilter)
-    end
-
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= player and plr.Character then
             local hum = plr.Character:FindFirstChildOfClass("Humanoid")
             local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
             if hum and hrp and hum.Health > 0 then
                 local dist = (myPos - hrp.Position).Magnitude
-                if dist < shortestDistance and dist > 0 and dist <= maxR and canSee(plr.Character) then
+                if dist < shortestDistance and dist > 0 and dist <= maxR then
                     shortestDistance = dist
                     closestModel = plr.Character
                 end
@@ -1356,7 +1239,7 @@ local function findClosest(rangeOverride)
             local hum = npcRoot.Parent:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 then
                 local dist = (myPos - npcRoot.Position).Magnitude
-                if dist < shortestDistance and dist > 0 and dist <= maxR and canSee(npcRoot.Parent) then
+                if dist < shortestDistance and dist > 0 and dist <= maxR then
                     shortestDistance = dist
                     closestModel = npcRoot.Parent
                 end
@@ -2064,6 +1947,89 @@ local function snapRootTo(r, goalPos)
     end)
 end
 
+-- =====================================================================
+-- IK (los tres pulls): cinematica inversa analitica en el plano X/Z
+-- =====================================================================
+-- Un personaje no tiene cadena de huesos que resolver, asi que el "IK" aqui es el equivalente que si cabe en el motor: dado el
+-- efector (tu root) y la meta (el objetivo, que se mueve), se calcula en forma CERRADA (sin iterar, O(1) por frame) la velocidad
+-- que lo lleva a la meta. Tres pasos, los mismos que usa un IK de verdad:
+--   1) SOLUCION: interceptacion analitica. Se resuelve |r + v t| = s t  (r = posicion relativa del objetivo, v = su velocidad,
+--      s = tu velocidad) -> (v.v - s^2) t^2 + 2 (r.v) t + r.r = 0. La raiz positiva mas pequena es el tiempo de contacto t, y el
+--      punto al que se apunta es objetivo + v t. Si no hay solucion (el objetivo huye mas rapido que tu) se apunta directo.
+--   2) LIMITE DE GIRO ("joint rate"): la direccion gira hacia la solucion con una ganancia alta (TURN) para filtrar el ruido de la
+--      velocidad del objetivo; cerca de la meta (< NEAR studs) la ganancia sube a 1 y apunta directo, asi llegas exacto.
+--   3) LIMITE DE ALCANCE ("reach"): quien llama nunca deja que la velocidad supere distancia / dt, asi no te pasas del objetivo.
+-- Sin Instance, sin tablas nuevas por frame y sin raycasts: solo aritmetica. Lo usan Magnetic V1, Magnetic V2 y Strength V1.
+local IK = {TURN = 60, NEAR = 3}
+
+-- tiempo de interceptacion (0 = sin solucion); tMax = tope de cuanto se adelanta (s)
+function IK.intercept(rx, rz, vx, vz, speed, tMax)
+    local a = vx * vx + vz * vz - speed * speed
+    local b = 2 * (rx * vx + rz * vz)
+    local c = rx * rx + rz * rz
+    local t
+    if math.abs(a) < 1e-4 then
+        if math.abs(b) > 1e-6 then t = -c / b end
+    else
+        local disc = b * b - 4 * a * c
+        if disc >= 0 then
+            local sq = math.sqrt(disc)
+            local t1, t2 = (-b - sq) / (2 * a), (-b + sq) / (2 * a)
+            if t1 > 0 and t2 > 0 then t = math.min(t1, t2) elseif t1 > 0 then t = t1 elseif t2 > 0 then t = t2 end
+        end
+    end
+    if not t or t ~= t or t <= 0 then return 0 end
+    return math.min(t, tMax)
+end
+
+-- Giro de la direccion hacia la solucion con SLERP PLANO. Las direcciones del pull son siempre horizontales (X/Z), asi que el slerp se
+-- reduce a girar `cur` una fraccion `a` del angulo con signo que lo separa de `ideal`: el mismo resultado que CFrame:Lerp en yaw (velocidad
+-- angular constante), pero con puro math.atan2 / cos / sin: sin CFrame, sin tablas, nada que recoger por frame. A diferencia del
+-- Vector3:Lerp, en un giro de casi 180 grados no se queda sin longitud ni salta de golpe: gira de forma continua. Lo usan los tres pulls.
+function IK.turn(cur, ideal, a)
+    local cx, cz, ix, iz = cur.X, cur.Z, ideal.X, ideal.Z
+    local ang = math.atan2(cx * iz - cz * ix, cx * ix + cz * iz) * a -- angulo con signo de cur a ideal, por la fraccion a
+    local c, s = math.cos(ang), math.sin(ang)
+    local x, z = cx * c - cz * s, cx * s + cz * c
+    local m = math.sqrt(x * x + z * z)
+    if m < 1e-6 then return ideal end
+    return Vector3.new(x / m, 0, z / m)
+end
+
+-- st = estado del pull ({dir}); rp = tu posicion; aim = donde esta el objetivo ahora (ya con la compensacion de ping);
+-- tv = velocidad X/Z del objetivo (nil = sin prediccion); speed = la velocidad con la que de verdad vas a ir (el tiempo de contacto sale de ella);
+-- devuelve (direccion unitaria X/Z, distancia horizontal al punto de contacto)
+function IK.solve(st, rp, aim, tv, speed, dt, tMax)
+    local rx, rz = aim.X - rp.X, aim.Z - rp.Z
+    local vx, vz = 0, 0
+    if tv then vx, vz = tv.X, tv.Z end
+    local t = (vx ~= 0 or vz ~= 0) and IK.intercept(rx, rz, vx, vz, speed, tMax) or 0
+    local ax, az = rx + vx * t, rz + vz * t
+    local am = math.sqrt(ax * ax + az * az)
+    if am < 1e-4 then return st.dir or Vector3.zero, 0 end
+    local ideal = Vector3.new(ax / am, 0, az / am)
+    local dir = st.dir
+    if dir then
+        local a = 1 - math.exp(-dt * IK.TURN)
+        a = 1 - (1 - a) * math.clamp(am / IK.NEAR, 0, 1)
+        dir = IK.turn(dir, ideal, a)
+    else
+        dir = ideal -- el primer frame sale directo a la solucion
+    end
+    st.dir = dir
+    return dir, am
+end
+
+-- =====================================================================
+-- PULL
+--   Magnetic V1  = AssemblyLinearVelocity (X/Z) directo cada frame, a Pull Speed
+--   Magnetic V2  = LinearVelocity (constraint), a Pull Speed
+--   Strength V1  = Ego Dash Hub: velocidad propia = Pull Strength (15-100), escrita en AssemblyLinearVelocity (X/Z; la Y queda libre).
+--                  Ademas: Smooth End de Ego Dash Hub
+-- Los tres: direccion por IK (arriba); Deceleration / Smooth / Curve / Flow / Magnet Blend / Natural Pull como siempre; y, si Braking esta ON,
+-- el stepped decay del dash (x0.95 por tick de 1/60 s + el frenazo final en escalones, ver "RELOJ Y CURVA DEL DASH"; apagado por defecto).
+-- En todos la Y la llevan Vertical Impulse / Max Force.
+-- =====================================================================
 -- Curvas del arranque / frenado (x de 0 a 1). Se usan cuando Smooth esta ON.
 local CURVES = {
     ["Linear"] = function(x) return x end,
@@ -2078,10 +2044,7 @@ local function curveShape(x)
 end
 
 local function startPull(part)
-    if S.mode == "Magnetic V7" then -- velocidad del dash ANTES de que nada la ponga a 0 (manual pull: no hubo snapshot del dash)
-        local sn = Move.v7.snap
-        if not sn or os.clock() - sn.t > 0.1 then Move.v7.takeSnap() end
-    end
+    local DC = Move.dash
     stopPull(false)
     Dbg.pullStart, Dbg.log = os.clock(), {}
     Ghost.start()
@@ -2135,154 +2098,29 @@ local function startPull(part)
     end
     setHorizontalVelocityZero(root)
 
-    -- Mode (se fija al empezar el pull):
-    --   Magnetic V1 = escribe AssemblyLinearVelocity (X/Z) directo en cada frame, como el Floater original: seco y directo, pero
-    --                 si caminas a la vez el Humanoid puede pelear con la velocidad.
-    --   Magnetic V2 = LinearVelocity (restriccion de fisica) con fuerza infinita en X/Z: firme, manda sobre el Humanoid.
-    -- En los dos la Y no se toca (la lleva Vertical Impulse) y todo lo demas (Flow, Smooth, Natural Pull, Inertia, snap...)
-    -- funciona igual: solo cambia COMO se aplica la velocidad calculada.
-    --   Magnetic V3 = VectorForce: en vez de fijar la velocidad, empuja con una fuerza F = masa * (deseada - actual) / tiempo en X/Z.
-    --                 Es una fuerza normal (no una restriccion infinita), asi que pisa al Humanoid menos que V1 / V2. Usa el mismo pipeline
-    --                 (Flow, Magnet Blend, Smooth, Natural Pull...). Slider V3 Responsiveness = en cuanto tiempo iguala la velocidad deseada.
-    --   Magnetic V4 = SpringConstraint: un resorte con amortiguacion entre tu root y un ancla invisible. La velocidad deseada del pipeline
-    --                 mueve el ancla (va un poco por delante de ti) y el resorte te arrastra hasta ella: te sigue con inercia y, con poca
-    --                 amortiguacion, rebota un poco al llegar. Sliders V4 Stiffness / V4 Damping.
-    local useV1 = (S.mode == "Magnetic V1")
-    local useV3 = (S.mode == "Magnetic V3")
-    local useV4 = (S.mode == "Magnetic V4")
-    --   Magnetic V5 = LineForce: tira con una fuerza a lo largo de la linea hacia un ancla invisible puesta en la direccion en que quieres
-    --                 acelerar. Magnitude = masa * aceleracion. Con Side Grip bajo se siente como un iman: acelera hacia el punto y te deja
-    --                 derivar de lado; con Side Grip alto te clava a la linea (se parece a V3). Sliders V5 Responsiveness / V5 Side Grip.
-    --   Magnetic V6 = RopeConstraint: una cuerda atada al objetivo (el ancla va a la posicion del objetivo). La cuerda siempre esta casi tensa y
-    --                 el winch la acorta a la velocidad deseada, asi que te "iza" hacia el objetivo como un gancho y puedes balancearte
-    --                 de lado. Slider V6 Winch Force (y V6 Show Rope para ver la cuerda).
-    local useV5 = (S.mode == "Magnetic V5")
-    local useV6 = (S.mode == "Magnetic V6")
-    --   Magnetic V7 = la curva del propio dash (NO usa Dash Profile ni Deceleration / Smooth / Flow / Natural Pull / Magnet Blend). Se aplica con un
-    --                 LinearVelocity como V2 (con el Max Force elegido). En el instante t del pull:
-    --                   velocidad = (velocidad del dash en ese t, redirigida al objetivo) + Pull Speed (impulso extra, no lo reemplaza)
-    --                 y las dos partes bajan con el stepped decay del dash (x0.95 por tick de 1/60 s), frenando en escalones al acabar Pull Duration.
-    --                 Sync ON: la velocidad del dash sale de su curva en t y los ticks siguen el reloj del dash. Sync OFF: tu velocidad actual
-    --                 en el pull, con sus propios ticks desde ahi.
-    local useV7 = (S.mode == "Magnetic V7")
-    local lv = setupLinearMotion(root, useV1 or useV3 or useV4 or useV5 or useV6, useV3, useV4, useV5, useV6)
+    -- Mode (se fija al empezar el pull). Solo cambia COMO se aplica la velocidad y de DONDE sale su valor; la direccion (IK), el frenado
+    -- (stepped decay), el snap, Inertia, Zero Velocity... son los mismos en los tres.
+    local useStrength = (S.mode == "Strength V1")
+    local useDirect = (S.mode == "Magnetic V1") or useStrength -- escriben AssemblyLinearVelocity; V2 usa el LinearVelocity
+    local lv = setupLinearMotion(root, useDirect)
     if not lv then return end
-    local v7 = nil
-    if useV7 then
-        local V7 = Move.v7
-        local now0 = os.clock()
-        local mt0 = V7.moveStart(now0)
-        local sn = V7.snap
-        v7 = {
-            synced = (S.v7Sync and mt0 ~= nil) and true or false,
-            t0 = mt0,
-            base = (sn and now0 - sn.t < 0.5) and sn.speed or 0,
-        }
-        if v7.synced then v7.tick0 = math.floor((now0 - mt0) * V7.TICK) end
-    end
 
-    local lastDt = 1 / 60 -- dt del ultimo step (lo usa V3 para calcular la fuerza)
+    local duration = S.pullDuration
+    local strength = math.clamp(math.floor((tonumber(S.pullStrength) or 35) + 0.5), 15, 100)
+
+    -- Velocidad base: Magnetic V1 / V2 = Pull Speed; Strength V1 = Pull Strength (15-100).
+    local baseSpeed = useStrength and strength or math.max(tonumber(S.pullSpeed) or 160, 1)
+    local maxSpeed = baseSpeed -- velocidad de referencia del pull (Inertia y Natural Pull parten de ella)
+
+    -- Reloj del dash (solo cuenta con Braking ON). Sync ON: los escalones del stepped decay caen en los mismos ticks que los del dash.
+    -- Sync OFF (o sin dash reciente): los escalones se cuentan desde que empieza el pull.
+    local now0 = os.clock()
+    local mt0 = DC.moveStart(now0)
+    local dcSynced = (S.sync and mt0 ~= nil) and true or false
+    local dcTick0 = dcSynced and math.floor((now0 - mt0) * DC.TICK) or 0
+
     local function applyPullVel(v) -- v = velocidad X/Z deseada (la Y de v se ignora)
-        if useV3 then
-            local pf = Move.force
-            local r0 = getRoot()
-            if not pf or not pf.Parent or not r0 then return end
-            -- velocidad deseada ~ 0: fuerza 0. Quien llama ya pone la velocidad a 0 directo (setHorizontalVelocityZero / snap); una fuerza
-            -- calculada con la velocidad de antes empujaria hacia atras en cuanto esa velocidad ya es 0.
-            if v.X * v.X + v.Z * v.Z < 1e-6 then
-                pf.Force = Vector3.zero
-                return
-            end
-            local c = r0.AssemblyLinearVelocity
-            local dt = math.max(lastDt, 1 / 240)
-            local tau = 1 / math.clamp(S.v3Responsiveness or 60, 5, 200)
-            local alpha = math.min(1, dt / tau) -- 1 = iguala la velocidad deseada en este frame; menos = lo hace poco a poco
-            local m = r0.AssemblyMass
-            local f = Vector3.new((v.X - c.X) * alpha / dt, 0, (v.Z - c.Z) * alpha / dt) * m
-            if f.X ~= f.X or f.Z ~= f.Z or math.abs(f.X) == math.huge or math.abs(f.Z) == math.huge then f = Vector3.zero end
-            pf.Force = f
-        elseif useV4 then
-            local sp, an = Move.spring, Move.sanchor
-            local r0 = getRoot()
-            if not (sp and sp.Parent and an and an.Parent and r0) then return end
-            -- velocidad deseada ~ 0: el resorte se apaga (quien llama ya fija la velocidad a 0 o hace snap) y el ancla vuelve a empezar de ti
-            if v.X * v.X + v.Z * v.Z < 1e-6 then
-                sp.Enabled = false
-                Move.ghost = nil
-                return
-            end
-            local dt = math.max(lastDt, 1 / 240)
-            local rp = r0.Position
-            -- el ancla ("fantasma") avanza con la velocidad deseada, sin esperar a que tu llegues: el resorte es el que te lleva a ti hasta ella
-            local g = (Move.ghost or Vector3.new(rp.X, 0, rp.Z)) + Vector3.new(v.X, 0, v.Z) * dt
-            local aim = Move.aim
-            if aim then -- el ancla nunca pasa del objetivo
-                local ra = Vector3.new(aim.X - rp.X, 0, aim.Z - rp.Z)
-                local ga = Vector3.new(aim.X - g.X, 0, aim.Z - g.Z)
-                if ga.X * ra.X + ga.Z * ra.Z <= 0 then g = Vector3.new(aim.X, 0, aim.Z) end
-            end
-            local lead = Vector3.new(g.X - rp.X, 0, g.Z - rp.Z)
-            local leadMax = math.max((S.pullSpeed or 140) * 0.4, 8) -- si algo te bloquea, el ancla no se aleja sin limite
-            if lead.Magnitude > leadMax then g = Vector3.new(rp.X, 0, rp.Z) + lead.Unit * leadMax end
-            Move.ghost = g
-            local w = math.clamp(S.v4Stiffness or 40, 5, 120)
-            local z = math.clamp((S.v4Damping or 90) / 100, 0.1, 2)
-            local m = r0.AssemblyMass
-            sp.Stiffness = w * w * m -- aceleracion = w^2 * distancia, sea cual sea tu masa
-            sp.Damping = 2 * z * w * m -- z = 1: amortiguacion critica
-            an.CFrame = CFrame.new(g.X, rp.Y, g.Z) -- a tu altura: el resorte solo tira en X/Z (la Y la lleva el Max Force / Vertical Impulse)
-            sp.Enabled = true
-        elseif useV5 then
-            local lf, an = Move.line, Move.sanchor
-            local r0 = getRoot()
-            if not (lf and lf.Parent and an and an.Parent and r0) then return end
-            -- velocidad deseada ~ 0: la fuerza se apaga (quien llama ya fija la velocidad a 0 o hace snap)
-            local spd = math.sqrt(v.X * v.X + v.Z * v.Z)
-            if spd < 1e-3 then
-                lf.Enabled = false
-                return
-            end
-            local c = r0.AssemblyLinearVelocity
-            local dt = math.max(lastDt, 1 / 240)
-            local tau = 1 / math.clamp(S.v5Responsiveness or 40, 5, 200)
-            local alpha = math.min(1, dt / tau)
-            local ux, uz = v.X / spd, v.Z / spd
-            local along = c.X * ux + c.Z * uz -- cuanto ya vas en la direccion deseada
-            local latX, latZ = c.X - ux * along, c.Z - uz * along -- lo que derivas de lado
-            local grip = math.clamp((S.v5Grip or 50) / 100, 0, 1)
-            -- aceleracion deseada: lo que falta hacia delante + (Side Grip) frenar el desvio lateral
-            local ax = (ux * (spd - along) - latX * grip) * alpha / dt
-            local az = (uz * (spd - along) - latZ * grip) * alpha / dt
-            local am = math.sqrt(ax * ax + az * az)
-            if am ~= am or am == math.huge or am < 1e-3 then
-                lf.Enabled = false
-                return
-            end
-            local rp = r0.Position
-            -- el ancla va 10 studs en la direccion de esa aceleracion, a tu altura (la linea es horizontal: la Y la lleva Vertical Impulse)
-            an.CFrame = CFrame.new(rp.X + ax / am * 10, rp.Y, rp.Z + az / am * 10)
-            lf.Magnitude = r0.AssemblyMass * am
-            lf.Enabled = true
-        elseif useV6 then
-            local rope, an = Move.rope, Move.sanchor
-            local r0 = getRoot()
-            if not (rope and rope.Parent and an and an.Parent and r0) then return end
-            local spd = math.sqrt(v.X * v.X + v.Z * v.Z)
-            local aim = Move.aim
-            if spd < 1e-3 or not aim then
-                rope.Enabled = false
-                return
-            end
-            local rp = r0.Position
-            an.CFrame = CFrame.new(aim.X, rp.Y, aim.Z) -- la cuerda esta atada al objetivo, a tu altura
-            local d = Vector3.new(aim.X - rp.X, 0, aim.Z - rp.Z).Magnitude
-            -- la cuerda siempre casi tensa (largo = distancia + una holgura minima): el winch la acorta a la velocidad deseada y te iza
-            rope.Length = math.max(d + 0.15, 0.3)
-            rope.WinchSpeed = spd
-            rope.WinchForce = r0.AssemblyMass * math.clamp(S.v6Force or 6000, 200, 20000)
-            pcall(function() rope.Visible = S.v6Visible and true or false end)
-            rope.Enabled = true
-        elseif useV1 then
+        if useDirect then
             local r0 = getRoot()
             if r0 then
                 local c = r0.AssemblyLinearVelocity
@@ -2300,19 +2138,18 @@ local function startPull(part)
         end
     end
 
-    local maxSpeed = S.pullSpeed
-    local duration = S.pullDuration
     local t0 = os.clock()
-    local decelRadius = 5.0
     local stopDist = 0.1
-    local LEAD_MAX = 0.2
-    local TARGET_VEL_CAP = 150
+    local LEAD_MAX = 0.2 -- tope de cuanto se adelanta el IK al objetivo (s)
     local SNAP_MAX = math.clamp(tonumber(S.snapRange) or 0.1, 0.1, 2) -- el snap solo corrige cuando estas a SNAP_MAX studs (horizontal) del objetivo (Snap Range)
     local MAG_LIMIT = math.max(stopDist * 2.5, 1.25, SNAP_MAX) -- limite 3D para comprobar que llegaste (crece si subes el Snap Range)
     local POS_LIMIT = math.max(stopDist * 3, 1.5, SNAP_MAX)
     local SNAP_COMP_MAX = 2.0 -- máximo desplazamiento extra del snap por la compensación de ping
     local finishingZeroVel = false
+    local ik = {} -- estado del IK de este pull (la direccion filtrada)
+    local decelRadius = 5.0
     local startDist = nil -- distancia horizontal al empezar el pull
+    local lastSpeed = nil -- velocidad horizontal que se aplico el frame anterior (la usa el IK para calcular el tiempo de contacto)
     local flowDir, flowSpeed = nil, 0 -- Flow: direccion y velocidad suavizadas
     local natVel = nil -- Natural Pull: velocidad X/Z que se aplica de verdad (aceleracion limitada)
     local INSTANT_DIST = 0.3  -- Instant Stop: "pegado" = a 0.3 studs (horizontal) del objetivo REAL
@@ -2335,14 +2172,16 @@ local function startPull(part)
             local refP = (part and part.Parent and part) or getTargetNode(targetModel)
             if not refP or not refP.Parent then break end
             local goal = nodePos(refP) + clearanceOffset
-            Move.aim = goal
             local to = Vector3.new(goal.X - r2.Position.X, 0, goal.Z - r2.Position.Z)
             local h = to.Magnitude
             local g = math.clamp(1 - el / T, 0, 1)
             g = g * g * (3 - 2 * g) -- baja suave hasta 0
             local safeDt = math.max(dt or (1 / 60), 1 / 240)
             local fs = math.min(maxSpeed * amount * g, h / safeDt) -- nunca pasarse del objetivo
-            applyPullVel((h > 0.001) and ((to / h) * fs) or Vector3.zero)
+            -- feedforward del IK: ademas de corregir hacia donde esta el objetivo, llevas SU velocidad (peso = Inertia Strength, hasta 100%, y baja
+            -- a 0 con g). Asi sigues pegado aunque corra, en vez de ir siempre un paso detras de el.
+            local ff = targetFlatVel(refP) * (math.min(amount * 3, 1) * g)
+            applyPullVel(((h > 0.001) and ((to / h) * fs) or Vector3.zero) + ff)
         end
     end
 
@@ -2358,8 +2197,6 @@ local function startPull(part)
     -- Zero Velocity On Snap: con snap (el snap solo ocurre a <= SNAP_MAX = Snap Range studs del objetivo) la velocidad se pone a 0
     -- segun Zero Velocity Mode (por defecto All = lineal y angular, tambien la Y). Sin snap (fuera de ese rango) se pasa a "dash velocity a 0":
     -- se destruye la velocidad del dash del juego y X/Z a 0 (la Y queda como esta).
-    -- Zero Velocity Mode: que se pone a 0 cuando hay snap
-    --   All = lineal (XYZ) + angular | Linear = lineal XYZ | Horizontal = solo X/Z (la Y queda) | Angular = solo velocidad angular
     -- Zero Velocity Mode es multi-select (set): Horizontal = X/Z, Vertical = Y, Angular = giro. Puedes elegir 1, 2 o los 3.
     local function zeroSet()
         local z = S.zeroVelMode
@@ -2420,21 +2257,12 @@ local function startPull(part)
         local tail = tailMode()
         local myLV = pullLinearVel
 
-        -- Freno inmediato: con Deceleration apagada la ultima velocidad (hasta pullSpeed)
+        -- Freno inmediato: la ultima velocidad (hasta la del dash / Pull Strength)
         -- seguia activa durante los frames de comprobacion y arrastraba al personaje.
         -- (Con Inertia activa no se frena aqui: ella se encarga del final.)
         if not tail then
             applyPullVel(Vector3.zero)
             setHorizontalVelocityZero(getRoot())
-        elseif useV3 and Move.force then
-            Move.force.Force = Vector3.zero -- V3: la fuerza del ultimo frame no se queda empujando durante la comprobacion; inertiaPhase la retoma
-        elseif useV4 and Move.spring then
-            Move.spring.Enabled = false -- V4: el resorte no te sigue arrastrando hacia el ancla durante la comprobacion; inertiaPhase lo retoma
-            Move.ghost = nil
-        elseif useV5 and Move.line then
-            Move.line.Enabled = false -- V5: la fuerza del ultimo frame no se queda empujando durante la comprobacion; inertiaPhase la retoma
-        elseif useV6 and Move.rope then
-            Move.rope.Enabled = false -- V6: la cuerda no te sigue izando durante la comprobacion; inertiaPhase la retoma
         end
 
         task.spawn(function()
@@ -2565,49 +2393,30 @@ local function startPull(part)
         end
     end
 
-    -- Dash Profile: curva de velocidad (en fraccion de Pull Speed) en funcion del tiempo, replicando un dash real (ver S.dashProfile):
-    --   subida lineal en dpRamp ms desde dpStart %  ->  pico durante dpHold ms  ->  exp(-dpDecay * t) (opcional en escalones de 1/dpTick s)
-    --   ->  frenazo final de dpBrake ms (forma dpBrakeCurve) que termina justo en Pull Duration  ->  todo x dpPower %
-    local function dashShape(el)
-        local rampT = math.max((S.dpRamp or 40) / 1000, 0.005)
-        local f0 = math.clamp((S.dpStart or 0) / 100, 0, 0.95)
-        local f
-        if el < rampT then
-            f = f0 + (1 - f0) * (el / rampT)
+    -- BRAKING (stepped decay del dash). Factor 0..1 que multiplica la velocidad; 1 siempre si Braking esta OFF (por defecto).
+    -- ON: x0.95 por tick de 1/60 s (Sync ON: los ticks caen alineados con los del dash) y el frenazo final en escalones
+    -- (DC.endBrake), que termina justo al acabar Pull Duration.
+    local function brakeAt(now, el)
+        if not S.brake then return 1 end
+        local n
+        if dcSynced then
+            n = math.max(math.floor((now - mt0) * DC.TICK) - dcTick0, 0)
         else
-            f = 1
-            local td = el - rampT - math.max((S.dpHold or 0) / 1000, 0)
-            if td > 0 then
-                if S.dpStepped then
-                    local tick = math.clamp(S.dpTick or 60, 10, 240)
-                    td = math.floor(td * tick) / tick -- la velocidad solo cambia una vez por tick
-                end
-                f = math.exp(-math.max(S.dpDecay or 3.06, 0) * td)
-            end
+            n = math.floor(el * DC.TICK)
         end
-        local tb = (S.dpBrake or 60) / 1000
-        if tb > 0 then
-            local left = duration - el
-            if left < tb then f = f * (math.max(left, 0) / tb) ^ math.clamp(S.dpBrakeCurve or 2, 0.5, 4) end
-        end
-        return f * math.clamp((S.dpPower or 100) / 100, 0.2, 2)
+        return DC.DECAY ^ n * DC.endBrake(duration - el)
     end
 
-    -- Magnetic V7: velocidad total = dash (su curva en t, o tu velocidad del pull bajando x0.95 por tick) + Pull Speed (impulso extra que baja igual),
-    -- por el frenazo escalonado final. n = ticks desde el pull.
-    local function v7Speed(now, el)
-        local V7 = Move.v7
-        local base, n
-        if v7.synced then
-            local td = now - v7.t0
-            base = V7.dashSpeed(td)
-            n = math.max(math.floor(td * V7.TICK) - v7.tick0, 0)
-        else
-            n = math.floor(el * V7.TICK)
-            base = v7.base * V7.DECAY ^ n
+    -- SMOOTH END de Ego Dash Hub (solo Strength V1): el pull se apaga con smoothstep en el ultimo 35% de Pull Duration y se suaviza
+    -- dentro de 1 stud del punto (a menos de 0.15 studs ya no empuja). Quita el temblor del final.
+    local function smoothEndScale(el, dist)
+        local sc = 1
+        local k = el / math.max(duration, 0.05)
+        if k > 0.65 then
+            local t = math.min((k - 0.65) / 0.35, 1)
+            sc = 1 - t * t * (3 - 2 * t)
         end
-        local extra = maxSpeed * V7.DECAY ^ n
-        return (base + extra) * V7.endBrake(duration - el)
+        return math.min(sc, math.clamp((dist - 0.15) / 0.85, 0, 1))
     end
 
     -- Perfil de velocidad 0..1 segun la distancia horizontal que queda: Deceleration + Smooth (con Curve) + arranque suave.
@@ -2637,28 +2446,28 @@ local function startPull(part)
 
     local function step(dt)
         if finishingZeroVel then return end
-        if dt and dt > 0 then lastDt = dt end
         local r = getRoot()
         if not r or not part or not part.Parent or (os.clock() - t0) >= duration then
             finish()
             return
         end
 
-        local base = nodePos(part) + clearanceOffset
+        -- donde esta el objetivo ahora (con Ping Compensation)
+        local aim = S.pingComp and (compensatedPos(part) + clearanceOffset) or (nodePos(part) + clearanceOffset)
 
-        -- Predicción = retraso de red (Ping Compensation) + tiempo de viaje (Predict Target)
-        local aim = base
-        if S.pingComp then
-            aim = compensatedPos(part) + clearanceOffset
-        end
-        if S.predictTarget then
-            local hNow = Vector3.new(aim.X - r.Position.X, 0, aim.Z - r.Position.Z).Magnitude
-            aim = aim + targetFlatVel(part) * math.min(hNow / math.max(maxSpeed, 1), LEAD_MAX)
-        end
+        local now = os.clock()
+        local elapsed = now - t0
+        local safeDt = math.max(dt or (1 / 60), 1 / 240)
+        local fdt = math.max(dt or (1 / 60), 1 / 240)
 
-        Move.aim = aim -- (V4) el ancla del resorte no pasa de aqui; (V6) la cuerda se ata aqui
-        local toAim = Vector3.new(aim.X - r.Position.X, 0, aim.Z - r.Position.Z)
-        local hDist = toAim.Magnitude
+        -- velocidad base de este frame (Pull Speed / Pull Strength) con el frenado en escalones si Braking esta ON
+        local sp0 = baseSpeed * brakeAt(now, elapsed)
+
+        -- IK: direccion hacia el punto de contacto (Predict Target = intercepcion; apagado = apunta a donde esta ahora). La direccion gira con slerp.
+        -- El tiempo de contacto se calcula con la velocidad que de verdad llevas (la del frame anterior, tras Smooth / Flow / Natural Pull / Blend)
+        -- y no con la teorica: asi el punto de contacto es el real (en las pruebas el error final baja de 0.47 a 0.05 studs sin Smooth / Natural).
+        local ikSpeed = lastSpeed and math.max(lastSpeed, sp0 * 0.25) or sp0
+        local dir, hDist = IK.solve(ik, r.Position, aim, S.predictTarget and targetFlatVel(part) or nil, ikSpeed, safeDt, LEAD_MAX)
         if not startDist then startDist = hDist end
         if hDist <= stopDist then
             if S.instantStop then instantEnd() else finish() end
@@ -2667,18 +2476,10 @@ local function startPull(part)
 
         -- Smooth: mezcla el perfil lineal con una curva suave (Curve). 0% = perfil lineal
         local smoothI = S.smooth and math.clamp((S.smoothAmount or 0) / 100, 0, 1) or 0
-        local now = os.clock()
-        local elapsed = now - t0
-        local speed
-        if useV7 then
-            speed = v7Speed(now, elapsed)
-        elseif S.dashProfile then
-            speed = maxSpeed * dashShape(elapsed)
-        else
-            speed = maxSpeed * profile(hDist, startDist, smoothI, elapsed)
-        end
+        local speed = sp0 * profile(hDist, startDist, smoothI, elapsed)
+        if useStrength and S.smoothEnd then speed = speed * smoothEndScale(elapsed, hDist) end
 
-        local safeDt = math.max(dt or (1 / 60), 1 / 240)
+        -- alcance del IK: nunca mas rapido que la distancia que queda en este frame
         local finalSpeed = math.min(speed, hDist / safeDt)
 
         -- Instant Stop: pegado al objetivo (posicion real) y casi sin velocidad, 2 frames seguidos
@@ -2696,35 +2497,28 @@ local function startPull(part)
             end
         end
 
-        local vel = (toAim / hDist) * finalSpeed
-        if useV7 then -- V7: la direccion va directa al objetivo y la velocidad es la del dash + el impulso; nada de Flow / Magnet Blend / Natural Pull
-            applyPullVel(vel)
-            return
-        end
+        local vel = dir * finalSpeed
 
-        -- Flow (fluidez): en vez de apuntar de golpe al objetivo, la direccion se mueve hacia el con suavizado
-        -- (curvas naturales si el objetivo se mueve; el arranque parte de la direccion que ya llevabas) y la velocidad
-        -- sube en pocos milisegundos en vez de saltar. Cerca del objetivo (< 3 studs) vuelve a apuntar directo para
-        -- llegar exacto. Solo limita la SUBIDA de velocidad: el frenado lo sigue mandando Deceleration / Smooth.
+        -- Flow (fluidez): en vez de apuntar de golpe, la direccion se mueve hacia la del IK con suavizado (curvas naturales si el objetivo
+        -- se mueve; el arranque parte de la direccion que ya llevabas) y la velocidad sube en pocos milisegundos en vez de saltar.
+        -- Cerca del objetivo (< 3 studs) vuelve a apuntar directo para llegar exacto. Solo limita la SUBIDA de velocidad: el frenado
+        -- lo sigue mandando Deceleration / Smooth. El giro es slerp.
         local fl = math.clamp((S.flow or 0) / 100, 0, 1)
         if fl > 0 then
-            local dirNow = toAim / hDist
-            local fdt = math.max(dt or (1 / 60), 1 / 240)
             if not flowDir then
                 local cur = r.AssemblyLinearVelocity
                 local curFlat = Vector3.new(cur.X, 0, cur.Z)
                 if curFlat.Magnitude > 1 then
                     flowDir, flowSpeed = curFlat.Unit, curFlat.Magnitude
                 else
-                    flowDir, flowSpeed = dirNow, 0
+                    flowDir, flowSpeed = dir, 0
                 end
             end
             local turnRate = 60 - 46 * fl -- 14 a 60 por segundo
             local a = 1 - math.exp(-fdt * turnRate)
             a = 1 - (1 - a) * math.clamp(hDist / 3, 0, 1)
-            local nd = flowDir:Lerp(dirNow, a)
-            flowDir = (nd.Magnitude > 0.01) and nd.Unit or dirNow
-            if finalSpeed > flowSpeed and not S.dashProfile then
+            flowDir = IK.turn(flowDir, dir, a)
+            if finalSpeed > flowSpeed then
                 local rampTime = math.max(fl * 0.08, 0.005) -- hasta 80 ms para llegar a toda velocidad
                 flowSpeed = math.min(finalSpeed, flowSpeed + (maxSpeed / rampTime) * fdt)
             else
@@ -2733,48 +2527,42 @@ local function startPull(part)
             vel = flowDir * math.min(flowSpeed, finalSpeed)
         end
 
-        -- Magnet Blend (adaptado de A2): newVel = tuVelocidadActual:Lerp(vel, mezcla) * amortiguacion en X/Z; Y intacta.
-        -- Los valores de A2 eran por frame (60 FPS): se escalan con dt para que se sienta igual a cualquier FPS.
-        -- Inertia no pasa por aqui.
-        if S.magnetBlend and not S.dashProfile then
+        -- Magnet Blend (adaptado de A2): newVel = tuVelocidadActual:Lerp(vel, mezcla) en X/Z; Y intacta. Sin amortiguacion (Pull Damping eliminado).
+        -- El valor de A2 era por frame (60 FPS): se escala con dt para que se sienta igual a cualquier FPS. Inertia no pasa por aqui.
+        if S.magnetBlend then
             local cur = r.AssemblyLinearVelocity
-            local fr = math.clamp((dt or (1 / 60)) * 60, 0.25, 4)
+            local fr = math.clamp(fdt * 60, 0.25, 4)
             local mix = 1 - (1 - math.clamp((S.magnetSmooth or 60) / 100, 0, 1)) ^ fr
-            local keep = math.clamp((S.magnetDamp or 85) / 100, 0.1, 1.5) ^ fr
-            vel = Vector3.new((cur.X + (vel.X - cur.X) * mix) * keep, cur.Y, (cur.Z + (vel.Z - cur.Z) * mix) * keep)
+            vel = Vector3.new(cur.X + (vel.X - cur.X) * mix, cur.Y, cur.Z + (vel.Z - cur.Z) * mix)
         end
 
-        -- Natural Pull: ultima etapa, sobre la velocidad que dejaron todas las demas (Smooth, Flow, Magnet Blend). Hace que el pull
-        -- se mueva como algo con masa en vez de un dash recto y robotico:
-        --   1) ACELERACION LIMITADA: la velocidad aplicada solo puede cambiar accel*dt por frame (accel = pullSpeed / rampT). Arranca
-        --      suave, y como el limite tambien cuenta para cambiar de direccion, los giros salen en arco (sobre todo si el objetivo se mueve).
-        --   2) LLEGADA: la velocidad nunca supera sqrt(2 * accel * distancia), o sea lo maximo desde lo que aun puedes frenar a tiempo.
-        --      Frena de forma continua y llega casi a 0 pegado al objetivo (sin pasarte).
-        --   rampT va de 0.03 s (0%) a min(0.30 s, 60% de Pull Duration) (100%): asi el slider siempre se nota y se llega dentro del
-        --   tiempo del pull.
-        if S.natural and not S.dashProfile then
+        -- Natural Pull: ultima etapa, sobre la velocidad que dejaron todas las demas. Hace que el pull se mueva como algo con masa:
+        --   1) ACELERACION LIMITADA: la velocidad aplicada solo puede cambiar accel*dt por frame (accel = velocidad base / rampT).
+        --   2) LLEGADA: la velocidad nunca supera sqrt(2 * accel * distancia): frena de forma continua y llega casi a 0 pegado al objetivo.
+        --   rampT va de 0.03 s (0%) a min(0.30 s, 60% de Pull Duration) (100%).
+        if S.natural then
             local amt = math.clamp((S.naturalAmount or 40) / 100, 0, 1)
-            local rampMax = math.min(0.30, math.max(duration * 0.6, 0.06)) -- el 100% del slider = como mucho el 60% de Pull Duration
+            local rampMax = math.min(0.30, math.max(duration * 0.6, 0.06))
             local rampT = 0.03 + (rampMax - 0.03) * amt
             local accel = maxSpeed / rampT
-            local ndt = math.max(dt or (1 / 60), 1 / 240)
             if not natVel then
                 local cur = r.AssemblyLinearVelocity
                 natVel = Vector3.new(cur.X, 0, cur.Z) -- parte de lo que ya llevabas
             end
             local want = vel.Magnitude
-            local dir = (want > 0.001) and (vel / want) or (toAim / hDist)
+            local ndir = (want > 0.001) and (vel / want) or dir
             want = math.min(want, math.sqrt(2 * accel * hDist))
-            want = math.max(want, math.min(8, hDist / ndt)) -- suelo de 8 studs/s para no quedarse "arrastrandose" cerca
-            local delta = dir * want - natVel
-            local maxStep = accel * ndt
+            want = math.max(want, math.min(8, hDist / fdt)) -- suelo de 8 studs/s para no quedarse \"arrastrandose\" cerca
+            local delta = ndir * want - natVel
+            local maxStep = accel * fdt
             if delta.Magnitude > maxStep then delta = delta.Unit * maxStep end
             natVel = natVel + delta
-            local cap = hDist / ndt -- nunca pasarse del objetivo en este frame
+            local cap = hDist / fdt -- nunca pasarse del objetivo en este frame
             if natVel.Magnitude > cap then natVel = natVel.Unit * cap end
             vel = natVel
         end
 
+        lastSpeed = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
         applyPullVel(vel)
     end
 
@@ -2820,6 +2608,7 @@ local function doTPAndStick()
     if not initialPos or (root.Position - initialPos).Magnitude > S.range then return end
 
     isChecking = true
+    Detect.reset() -- ventana nueva: el primer frame lanza el rayo (Raycast) sin esperar al intervalo
     local dashStartTime = os.clock()
 
     if checkConn then checkConn:Disconnect() checkConn = nil end
@@ -2837,11 +2626,10 @@ local function doTPAndStick()
             if not currentPos then return end
 
             if (r.Position - currentPos).Magnitude <= S.stickDistance then
-                if detectPull(lockedTarget, dt, currentPos) then
+                if detectPull(lockedTarget) then
                     stopCheck()
                     lastPull = os.clock()
 
-                    if S.mode == "Magnetic V7" then Move.v7.takeSnap() end -- antes de Dash Cancel (pone la velocidad a 0)
                     if S.dashCancel then dashCancel() end
                     local part = getTargetNode(lockedTarget)
                     if part then startPull(part) end
@@ -2857,7 +2645,7 @@ local function bindCharacter(char)
     stopCheck()
     stopPull(false)
     dashVelocity = nil
-    Move.v7.reset()
+    Move.dash.reset()
     if rootChildConn then rootChildConn:Disconnect() rootChildConn = nil end
     if animConn then animConn:Disconnect() animConn = nil end
     if humDiedConn then humDiedConn:Disconnect() humDiedConn = nil end
@@ -2867,8 +2655,8 @@ local function bindCharacter(char)
         rootChildConn = rootPart.ChildAdded:Connect(function(v)
             if v.Name ~= "EgoPullLinearVelocity" and (v:IsA("BodyVelocity") or v:IsA("LinearVelocity")) then
                 dashVelocity = v
-                Move.v7.moveT0 = os.clock() -- V7: el dash acaba de empezar a moverse
-                Move.v7.readProps(v)
+                Move.dash.moveT0 = os.clock() -- reloj del dash: acaba de empezar a moverse
+                Move.dash.readProps(v)
             end
         end)
     end
@@ -2887,7 +2675,7 @@ local function bindCharacter(char)
                 if not S.enabled then return end
                 for targetId, enabledAnim in pairs(S.targetAnimations) do
                     if enabledAnim and string.find(id, targetId) then
-                        Move.v7.animT0 = os.clock() -- V7: reloj del dash
+                        Move.dash.animT0 = os.clock() -- reloj del dash: animacion del dash
                         task.wait(0.01)
                         doTPAndStick()
                         break
@@ -3475,7 +3263,7 @@ do
             if engine then pcall(engine.stop) end
         end
 
-        -- el motor ya descargado (nil mientras se descarga o si fallo): lo usa Pull Detection para llamar a check()
+        -- el motor ya descargado (nil mientras se descarga o si fallo)
         function obj.get() return engine end
 
         return obj
@@ -3500,13 +3288,6 @@ local AbsoluteSync = Remote.make({
     wanted = function() return S.absSync end,
 })
 -- Hitbox.lua: colliders invisibles en los demas jugadores. Se descarga al arrancar si Hitbox esta encendido (por defecto si)
--- PullDetect.lua: deteccion del pull (trayectoria + barrido). Si el modo es Facing no se descarga; si falla se usa Facing de respaldo
-PullDetect = Remote.make({
-    label = "Pull Detection", api = 1, minSize = 1500,
-    files = {"PullDetect.lua"},
-    wanted = function() return S.detectMode ~= "Facing" end,
-    extra = {getTargetPosition = getTargetPosition, getDashVelocity = function() return dashVelocity end},
-})
 local HitboxMod = Remote.make({
     label = "Hitbox", api = 1, minSize = 1500,
     files = {"Hitbox.lua"},
@@ -3592,7 +3373,6 @@ local function unload()
     pcall(AutoDash.stop)
     pcall(AbsoluteSync.stop)
     pcall(HitboxMod.stop)
-    pcall(PullDetect.stop)
     pcall(Move.unload)
     pcall(function() win:Destroy() end)
 end
@@ -3651,27 +3431,37 @@ tabMain:Build({
         notify("Prismatic Hub", v and "Pull module active" or "Pull module standby")
     end),
     tog("Dash Cancel", "dashCancel"),
-    desc(pick("Mode", "mode", {"Magnetic V1", "Magnetic V2", "Magnetic V3", "Magnetic V4", "Magnetic V5", "Magnetic V6", "Magnetic V7"}, function(v) notify("Mode", "Movement set to " .. v) end),
-        "V1 = AssemblyLinearVelocity each frame (direct). V2 = LinearVelocity (firmer). V3 = VectorForce (a force instead of a fixed velocity: softer on the Humanoid). V4 = SpringConstraint (a spring drags you after an invisible anchor: weight and a little bounce). V5 = LineForce (a magnet-like force along a line: you can drift sideways). V6 = RopeConstraint (a winch reels you in on a rope tied to the target, like a hook). V7 = the dash's own curve: keeps your dash speed, points it at the target and adds Pull Speed on top, then brakes with the dash's stepped decay (no Dash Profile). See Settings > Sync."),
-    desc(sld("V3 Responsiveness", "v3Responsiveness", 5, 200, 5, function(v) return tostring(math.floor(v + 0.5)) end),
-        "Magnetic V3 only. How fast the force matches the target speed. Higher = snappier, lower = softer."),
-    desc(sld("V4 Stiffness", "v4Stiffness", 5, 120, 5, function(v) return tostring(math.floor(v + 0.5)) end),
-        "Magnetic V4 only. How hard the spring pulls. Higher = follows the anchor tightly, lower = loose and lagging."),
-    desc(sld("V4 Damping", "v4Damping", 10, 200, 5, pct),
-        "Magnetic V4 only. 100% = no bounce. Below that you overshoot a little and settle; above it the spring is slow and heavy."),
-    desc(sld("V5 Responsiveness", "v5Responsiveness", 5, 200, 5, function(v) return tostring(math.floor(v + 0.5)) end),
-        "Magnetic V5 only. How fast the line force matches the target speed. Higher = snappier, lower = softer."),
-    desc(sld("V5 Side Grip", "v5Grip", 0, 100, 5, pct),
-        "Magnetic V5 only. How much of your sideways drift the force cancels. 0% = pure magnet pull (you keep drifting), 100% = locked onto the line."),
-    desc(sld("V6 Winch Force", "v6Force", 500, 20000, 500, function(v) return tostring(math.floor(v + 0.5)) end),
-        "Magnetic V6 only. Strongest pull the winch can give, as acceleration. Higher = the rope reels you in even through resistance."),
-    desc(tog("V6 Show Rope", "v6Visible"), "Magnetic V6 only. Draws the rope between you and the target (only you see it)."),
+    desc(pick("Mode", "mode", {"Magnetic V1", "Magnetic V2", "Strength V1"}, function(v) notify("Mode", "Movement set to " .. v) end),
+        "Magnetic V1 = AssemblyLinearVelocity each frame (direct), at Pull Speed. Magnetic V2 = a LinearVelocity constraint (firmer), at Pull Speed. Strength V1 = Ego Dash Hub style: its own speed, Pull Strength (15-100), with Smooth End. All three aim with IK."),
+    {Type = "Info", Height = 92, Text = "<b>IK</b> solves, every frame and in closed form, the direction that lands you on the target's predicted position, turns it with slerp at a limited rate and never lets your speed go past the distance that is left. <b>Braking</b> (off by default) adds the dash's stepped decay: x0.95 every 1/60 s."},
+
+    {Type = "Section", Title = "Magnetic V1"},
+    {Type = "Info", Height = 58, Text = "<b>AssemblyLinearVelocity</b> written every frame, at <b>Pull Speed</b>. Direction by IK."},
+    desc(sld("Pull Speed", "pullSpeed", 40, 400, 5, function(v) return tostring(v) end),
+        "Speed of the pull in studs/s. Used by Magnetic V1 and V2."),
+
+    {Type = "Section", Title = "Magnetic V2"},
+    {Type = "Info", Height = 58, Text = "A <b>LinearVelocity</b> constraint (firmer than V1), at <b>Pull Speed</b>. Direction by IK."},
+    desc(pick("Max Force", "maxForceType", {"Smooth", "Default", "Aggressive", "Extreme", "Infinite", "Dash"}),
+        "Force limit of the pull constraint on X, Y and Z (Magnetic V2 only). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."),
+    desc(sld("Max Force Multiplier", "maxForceMult", 0.5, 10, 0.5, function(v) return string.format("x%g", v) end), "Multiplies the Max Force type. Default x2 = 2e6. Infinite ignores it."),
+
+    {Type = "Section", Title = "Strength V1"},
+    {Type = "Info", Height = 58, Text = "<b>Ego Dash Hub</b> pull: its own speed, <b>Pull Strength</b>, written in AssemblyLinearVelocity (X/Z, Y stays free). Direction by IK."},
+    desc(sld("Pull Strength", "pullStrength", 15, 100, 1, function(v) return tostring(math.floor(v + 0.5)) end),
+        "Strength V1 only. Its own pull speed in studs/s (15 to 100, steps of 1)."),
+    desc(tog("Smooth End", "smoothEnd"), "Strength V1 only. Removes the shake at the end of the pull: the speed eases to zero over the last part of Pull Duration and softens within 1 stud of the target. Off = raw ending."),
+
+    {Type = "Section", Title = "Braking"},
+    desc(tog("Braking", "brake", function(v) notify("Braking", v and "Stepped decay ON" or "Stepped decay OFF") end),
+        "All three pulls. The dash's stepped decay: the speed drops x0.95 every 1/60 s and ends with the dash's stepped brake, finishing right at Pull Duration. Off = the speed is not braked this way (default). Sync is in Settings > General > Pull."),
+
+    {Type = "Section", Title = "Target"},
     desc(pickMulti("Target", "targetPart", {"Head", "Neck", "Torso"}, function() notify("Target", "Aiming at " .. table.concat(selTargets(), " + ")) end),
         "Where you aim. Pick several to aim at their midpoint. Neck = where head meets torso."),
 
     {Type = "Section", Title = "Aiming"},
-    tog("Predict Target", "predictTarget"),
-    tog("Line of Sight", "lineOfSight"),
+    desc(tog("Predict Target", "predictTarget"), "IK intercept: aims where the target will be when you arrive. Off = aims at where they are now."),
 
     {Type = "Section", Title = "Ping Compensation"},
     tog("Ping Compensation", "pingComp", function(v)
@@ -3688,6 +3478,10 @@ tabMain:Build({
     end),
     sld("Ping Comp Amount", "pingCompAmount", 0, 150, 10, pct, function(v) PingPred.setCompFactor(0.7 * v / 100) end),
 
+    {Type = "Section", Title = "Platform"},
+    tog("Platform", "platform"),
+    sld("Platform -Y", "platformY", 0, 10, 0.1, function(v) return v > 0 and string.format("-%.1f studs", v) or "0.0 studs" end),
+
     {Type = "SubTab", Title = "Motion"},
     {Type = "Section", Title = "Motion"},
     tog("Deceleration", "deceleration"),
@@ -3696,24 +3490,6 @@ tabMain:Build({
     desc(sld("Flow Intensity", "flow", 0, 100, 5, pct), "Natural curves + soft start. 0% = off."),
     desc(tog("Natural Pull", "natural"), "Speeds up and brakes smoothly, curving in instead of a straight dash. Off = raw pull."),
     desc(sld("Natural Amount", "naturalAmount", 0, 100, 5, pct), "Softer start and landing. Higher = a bit slower pull."),
-    desc(tog("Dash Profile", "dashProfile", function(v) notify("Dash Profile", v and "Replicating the dash speed curve" or "Back to the normal pull") end),
-        "Copies a real dash: instant launch, speed decays smoothly, short brake at the end. Peak = Pull Speed (141 in the capture), ends at Pull Duration (0.75 s = full dash). Replaces Deceleration, Smooth, Natural Pull and Magnet Blend while ON."),
-    desc(sld("Dash Launch", "dpRamp", 10, 100, 5, function(v) return string.format("%d ms", math.floor(v + 0.5)) end), "Time to reach peak speed. The captured dash took ~40 ms."),
-    desc(sld("Dash Decay", "dpDecay", 0.5, 8, 0.05, function(v) return string.format("%.2f /s", v) end), "How fast the speed falls after the peak. Higher = loses speed sooner. Captured dash: 3.06."),
-    desc(sld("Dash Brake", "dpBrake", 0, 150, 5, function(v) return v <= 0 and "Off" or string.format("%d ms", math.floor(v + 0.5)) end), "Hard brake right at the end of the pull. 0 = off."),
-    desc(sld("Dash Start Speed", "dpStart", 0, 90, 5, pct), "Speed you launch with, as % of the peak. The captured dash already starts at 27-47%. 0 = from standstill."),
-    desc(sld("Dash Peak Hold", "dpHold", 0, 80, 5, function(v) return v <= 0 and "Off" or string.format("%d ms", math.floor(v + 0.5)) end), "How long it stays at peak speed before it starts to fall. Captured dash: ~10 ms."),
-    desc(tog("Dash Stepped Decay", "dpStepped"), "Speed falls in small steps, one per game tick, like the real dash (x0.95 every 1/60 s). Off = smooth fall."),
-    desc(sld("Dash Tick Rate", "dpTick", 20, 120, 5, function(v) return string.format("%d Hz", math.floor(v + 0.5)) end), "How many steps per second when Stepped Decay is on. The game uses 60."),
-    desc(sld("Dash Brake Curve", "dpBrakeCurve", 1, 3, 0.1, function(v) return string.format("%.1f", v) end), "Shape of the final brake. 1 = straight line, 2 = like the real dash, 3 = long soft tail."),
-    desc(sld("Dash Power", "dpPower", 50, 150, 5, pct), "Scales the whole curve. 100% = the peak is exactly Pull Speed."),
-    {Type = "Button", Title = "Captured Dash", Desc = "Sets every Dash Profile slider to the values measured in the log (141 studs/s peak, 0.75 s).", Label = "APPLY", Callback = function()
-        S.dpRamp, S.dpDecay, S.dpBrake = 40, 3.06, 60
-        S.dpStart, S.dpHold, S.dpStepped, S.dpTick, S.dpBrakeCurve, S.dpPower = 35, 10, false, 60, 2, 100
-        saveSettings()
-        refreshAll()
-        notify("Dash Profile", "Captured dash values applied", {Kind = "success", Duration = 1.6})
-    end},
     desc(pick("Curve", "curve", {"Linear", "In", "Out", "In-Out", "Expo"}, function() win:Refresh() end),
         "Shape of the launch and braking (needs Smooth ON)."),
     {Type = "Info", Height = 54, Text = function() return CURVE_INFO[S.curve] or CURVE_INFO["In-Out"] end},
@@ -3722,11 +3498,6 @@ tabMain:Build({
     {Type = "Section", Title = "Magnet"},
     desc(tog("Magnet Blend", "magnetBlend"), "Eases your speed into the pull. Off = raw speed."),
     desc(sld("Blend Strength", "magnetSmooth", 10, 100, 5, pct), "How fast your speed follows the pull."),
-    desc(sld("Pull Damping", "magnetDamp", 50, 100, 1, pct), "Speed kept after blending. 100% = none."),
-
-    {Type = "Section", Title = "Platform"},
-    tog("Platform", "platform"),
-    sld("Platform -Y", "platformY", 0, 10, 0.1, function(v) return v > 0 and string.format("-%.1f studs", v) or "0.0 studs" end),
 
     {Type = "SubTab", Title = "Finish"},
     {Type = "Section", Title = "End of Pull"},
@@ -3748,10 +3519,6 @@ tabMain:Build({
     {Type = "SubTab", Title = "Tuning"},
     {Type = "Section", Title = "Tuning"},
     sld("Max Range", "range", 1, 20, 0.5, studs),
-    sld("Pull Speed", "pullSpeed", 40, 400, 5, function(v) return tostring(v) end),
-    desc(pick("Max Force", "maxForceType", {"Smooth", "Default", "Aggressive", "Extreme", "Infinite", "Dash"}),
-        "Force limit of the pull constraint on X, Y and Z (Magnetic V2 / V7). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."),
-    desc(sld("Max Force Multiplier", "maxForceMult", 0.5, 10, 0.5, function(v) return string.format("x%g", v) end), "Multiplies the Max Force type. Default x2 = 2e6. Infinite ignores it."),
     desc(tog("Y Debug Log", "yDebug"), "Records height, vertical speed and Humanoid state every frame of each pull (saved to PrismaticHub_Y_log.txt)."),
     {Type = "Button", Title = "Copy Y Log", Desc = "Copies the log of the last pull to the clipboard.", Label = "COPY", Callback = function()
         local clip = setclipboard or toclipboard or (Clipboard and Clipboard.set)
@@ -3770,16 +3537,8 @@ tabMain:Build({
     sld("Window Start", "windowStart", 0, 0.76, 0.01, secs),
     sld("Window End", "windowEnd", 0.1, 1.5, 0.01, secs),
     sld("Stick Distance", "stickDistance", 1, 20, 0.5, studs),
-    desc(sld("Check Length", "checkLength", 0.2, 10, 0.1, studs), "Facing mode only."),
+    desc(sld("Check Length", "checkLength", 0.2, 10, 0.1, studs), "Facing: how far in front of you the box reaches. Raycast: the ray only counts if it hits the enemy within this many studs (1.5 by default)."),
     desc(sld("Check Width", "checkWidth", 1, 15, 0.5, studs), "Facing mode only."),
-
-    {Type = "Section", Title = "Pull Detection"},
-    {Type = "Info", Height = 78, Text = "<b>Trajectory</b> predicts the closest point between you and the target. <b>Sweep</b> casts a box along your dash so a fast dash can't skip over them. <b>Facing</b> is the old box in front of you."},
-    desc(pick("Detection Mode", "detectMode", {"Facing", "Trajectory", "Sweep", "Trajectory + Sweep"}, function() PullDetect.sync() end),
-        "When the pull starts after the dash. Facing = old behavior."),
-    desc(sld("Hit Reach", "pdReach", 0.5, 10, 0.1, studs), "How close the closest point must be to count as a hit."),
-    desc(sld("Look Ahead", "pdLead", 0, 0.3, 0.01, secs), "Fires this much before the closest point to cover network delay. Also the sweep length."),
-    desc(sld("Sweep Width", "pdSweepWidth", 1, 10, 0.5, studs), "Width of the box cast along your dash."),
 
     {Type = "Info", Height = 64, Text = "by Javier", TextSize = 30, Bold = true, Align = "Center", Color = "accent"}, -- banner (final de Main)
 })
@@ -4097,9 +3856,13 @@ tabSettings:Build({
     {Type = "Section", Title = "Feedback"},
     pick("Sound", "audio", {"Cybernetic", "Vintage", "Silent"}),
 
-    {Type = "Section", Title = "Magnetic V7"},
-    desc(tog("Sync", "v7Sync", function(v) notify("Sync", v and "Sync ON" or "Sync OFF") end),
-        "Magnetic V7 only. ON = locked to the dash clock: your dash speed is read from the dash curve at the moment of the pull and the decay steps follow the dash ticks. OFF = uses the speed you have at the pull and counts its own steps from there."),
+    {Type = "Section", Title = "Pull"},
+    desc(tog("Sync", "sync", function(v) notify("Sync", v and "Sync ON" or "Sync OFF") end),
+        "Only matters with Braking ON. ON = the braking steps land on the same ticks as your dash (locked to the dash clock). OFF = the steps are counted from the start of the pull. Applies to Magnetic V1, V2 and Strength V1."),
+    desc(pick("Detection Mode", "detectMode", {"Facing", "Raycast"}, function(v) Detect.reset() notify("Detection", v .. " detection") end),
+        "When the pull starts after the dash. Facing = the box in front of you. Raycast = a ray along your dash: the pull starts only if it touches the enemy within Check Length (1.5 studs by default)."),
+    desc(sld("Raycast Interval", "raycastInterval", 1, 30, 1, function(v) local n = math.floor(v + 0.5) return n == 1 and "1 frame" or (n .. " frames") end),
+        "Raycast only. A ray is cast every this many frames. 2 = default, 1 = every frame (most precise, a little more cost)."),
 
     {Type = "SubTab", Title = "Noclip"},
     {Type = "Section", Title = "Noclip Parts"},
@@ -4156,29 +3919,30 @@ do
     local PRESET_LABELS = {Suave = "Soft", Agresivo = "Aggressive", Legit = "Legit"} -- texto visible (Lang.lua lo traduce)
     -- ajustes que guarda / aplica un preset (solo valores simples)
     local PRESET_KEYS = {
-        "mode", "pullSpeed", "pullDuration", "deceleration", "smooth", "smoothAmount", "flow", "natural", "naturalAmount",
-        "magnetBlend", "magnetSmooth", "magnetDamp", "dashProfile", "dpRamp", "dpDecay", "dpBrake",
-        "dpStart", "dpHold", "dpStepped", "dpTick", "dpBrakeCurve", "dpPower",
-        "inertia", "inertiaAmount", "inertiaTime", "maxForceType", "maxForceMult", "v3Responsiveness", "v4Stiffness", "v4Damping", "v5Responsiveness", "v5Grip", "v6Force", "v6Visible", "instantStop",
+        "mode", "pullSpeed", "pullStrength", "pullDuration", "sync", "brake", "smoothEnd",
+        "deceleration", "smooth", "smoothAmount", "flow", "natural", "naturalAmount", "magnetBlend", "magnetSmooth",
+        "inertia", "inertiaAmount", "inertiaTime", "maxForceType", "maxForceMult", "instantStop",
+        "detectMode", "raycastInterval",
     }
     -- de fabrica; si guardas uno (mantener pulsado el chip) se usa tu version
     local FACTORY = {
         Suave = {
-            mode = "Magnetic V3", pullSpeed = 140, pullDuration = 0.4, deceleration = true, smooth = true, smoothAmount = 70, flow = 70,
-            natural = true, naturalAmount = 60, magnetBlend = true, magnetSmooth = 45, magnetDamp = 90, dashProfile = false,
-            inertia = true, inertiaAmount = 30, inertiaTime = 0.15, maxForceType = "Smooth", maxForceMult = 1, v3Responsiveness = 30, instantStop = true,
+            mode = "Strength V1", pullStrength = 35, pullDuration = 0.4, sync = true, brake = false, smoothEnd = true,
+            deceleration = true, smooth = true, smoothAmount = 70, flow = 70, natural = true, naturalAmount = 60, magnetBlend = true, magnetSmooth = 45,
+            inertia = true, inertiaAmount = 30, inertiaTime = 0.15, maxForceType = "Smooth", maxForceMult = 1, instantStop = true,
+            detectMode = "Facing", raycastInterval = 2,
         },
         Agresivo = {
-            mode = "Magnetic V1", pullSpeed = 220, pullDuration = 0.22, deceleration = false, smooth = false, smoothAmount = 20, flow = 0,
-            natural = false, naturalAmount = 20, magnetBlend = false, magnetSmooth = 60, magnetDamp = 85, dashProfile = false,
-            inertia = false, inertiaAmount = 30, inertiaTime = 0.15, maxForceType = "Aggressive", maxForceMult = 1, v3Responsiveness = 120, instantStop = true,
+            mode = "Magnetic V1", pullSpeed = 220, pullDuration = 0.22, sync = true, brake = false, smoothEnd = true,
+            deceleration = false, smooth = false, smoothAmount = 20, flow = 0, natural = false, naturalAmount = 20, magnetBlend = false, magnetSmooth = 60,
+            inertia = false, inertiaAmount = 30, inertiaTime = 0.15, maxForceType = "Aggressive", maxForceMult = 1, instantStop = true,
+            detectMode = "Raycast", raycastInterval = 1,
         },
         Legit = {
-            mode = "Magnetic V2", pullSpeed = 141, pullDuration = 0.75, deceleration = false, smooth = false, smoothAmount = 50, flow = 40,
-            natural = false, naturalAmount = 40, magnetBlend = false, magnetSmooth = 60, magnetDamp = 85,
-            dashProfile = true, dpRamp = 40, dpDecay = 3.06, dpBrake = 60,
-            dpStart = 35, dpHold = 10, dpStepped = false, dpTick = 60, dpBrakeCurve = 2, dpPower = 100,
-            inertia = false, inertiaAmount = 30, inertiaTime = 0.15, maxForceType = "Default", maxForceMult = 1, v3Responsiveness = 60, instantStop = true,
+            mode = "Magnetic V2", pullSpeed = 141, pullDuration = 0.75, sync = true, brake = true, smoothEnd = true,
+            deceleration = false, smooth = false, smoothAmount = 50, flow = 40, natural = false, naturalAmount = 40, magnetBlend = false, magnetSmooth = 60,
+            inertia = false, inertiaAmount = 30, inertiaTime = 0.15, maxForceType = "Default", maxForceMult = 1, instantStop = true,
+            detectMode = "Facing", raycastInterval = 2,
         },
     }
     if type(S.presets) ~= "table" then S.presets = {} end
@@ -4228,7 +3992,7 @@ do
             Toggles = {
                 quickToggle("Pull", "enabled", function(v) if not v then stopCheck() stopPull(false) end end),
                 quickToggle("Vertical Impulse", "vImpulse"),
-                quickToggle("Dash Profile", "dashProfile"),
+                quickToggle("Sync", "sync"),
                 quickToggle("Auto Dash", "autoDash", function() AutoDash.sync() end),
             },
         })
@@ -4317,4 +4081,3 @@ task.spawn(AutoBlock.sync)
 task.spawn(AutoDash.sync)
 task.spawn(AbsoluteSync.sync) -- Absolute Sync: carga al arrancar y avisa "Absolute Sync Loaded"
 task.spawn(HitboxMod.sync)    -- Hitbox: carga al arrancar
-task.spawn(PullDetect.sync)   -- Pull Detection: baja el modulo si el modo no es Facing

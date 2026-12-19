@@ -249,6 +249,26 @@ M.ES = {
     ["How fast your speed follows the pull."] = "Qué tan rápido tu velocidad sigue al pull.",
     ["Pull Damping"] = "Amortiguación del pull",
     ["Speed kept after blending. 100% = none."] = "Velocidad que se conserva. 100% = sin amortiguar.",
+
+    -- Rebuild de pulls (beta33): Magnetic V1 / V2 / Strength V1, IK, Sync, Raycast
+    ["Strength V1"] = "Fuerza V1", ["Pull Strength"] = "Fuerza del pull",
+    ["Magnetic V1 = AssemblyLinearVelocity each frame (direct), at Pull Speed. Magnetic V2 = a LinearVelocity constraint (firmer), at Pull Speed. Strength V1 = Ego Dash Hub style: its own speed, Pull Strength (15-100), with Smooth End. All three aim with IK."] = "Magnetic V1 = AssemblyLinearVelocity en cada frame (directo), a Pull Speed. Magnetic V2 = un constraint LinearVelocity (más firme), a Pull Speed. Strength V1 = estilo Ego Dash Hub: velocidad propia, Pull Strength (15-100), con Smooth End. Los tres apuntan con IK.",
+    ["<b>IK</b> solves, every frame and in closed form, the direction that lands you on the target's predicted position, turns it with slerp at a limited rate and never lets your speed go past the distance that is left. <b>Braking</b> (off by default) adds the dash's stepped decay: x0.95 every 1/60 s."] = "<b>IK</b> resuelve, en cada frame y en forma cerrada, la dirección que te deja sobre la posición predicha del objetivo, la gira con slerp a un ritmo limitado y nunca deja que tu velocidad pase de la distancia que queda. <b>Braking</b> (apagado por defecto) añade el stepped decay del dash: x0.95 cada 1/60 s.",
+    ["<b>AssemblyLinearVelocity</b> written every frame, at <b>Pull Speed</b>. Direction by IK."] = "<b>AssemblyLinearVelocity</b> escrita en cada frame, a <b>Pull Speed</b>. Dirección por IK.",
+    ["Speed of the pull in studs/s. Used by Magnetic V1 and V2."] = "Velocidad del pull en studs/s. La usan Magnetic V1 y V2.",
+    ["A <b>LinearVelocity</b> constraint (firmer than V1), at <b>Pull Speed</b>. Direction by IK."] = "Un constraint <b>LinearVelocity</b> (más firme que V1), a <b>Pull Speed</b>. Dirección por IK.",
+    ["<b>Ego Dash Hub</b> pull: its own speed, <b>Pull Strength</b>, written in AssemblyLinearVelocity (X/Z, Y stays free). Direction by IK."] = "Pull de <b>Ego Dash Hub</b>: velocidad propia, <b>Pull Strength</b>, escrita en AssemblyLinearVelocity (X/Z, la Y queda libre). Dirección por IK.",
+    ["Smooth End"] = "Final suave", ["Strength V1 only. Removes the shake at the end of the pull: the speed eases to zero over the last part of Pull Duration and softens within 1 stud of the target. Off = raw ending."] = "Solo Strength V1. Quita el temblor del final del pull: la velocidad baja suave hasta 0 en la última parte de Pull Duration y se suaviza a menos de 1 stud del objetivo. Apagado = final directo.",
+    ["Braking"] = "Frenado", ["All three pulls. The dash's stepped decay: the speed drops x0.95 every 1/60 s and ends with the dash's stepped brake, finishing right at Pull Duration. Off = the speed is not braked this way (default). Sync is in Settings > General > Pull."] = "Los tres pulls. El stepped decay del dash: la velocidad baja x0.95 cada 1/60 s y termina con el frenazo escalonado del dash, justo al acabar Pull Duration. Apagado = la velocidad no se frena así (por defecto). Sync está en Ajustes > General > Pull.",
+    ["Only matters with Braking ON. ON = the braking steps land on the same ticks as your dash (locked to the dash clock). OFF = the steps are counted from the start of the pull. Applies to Magnetic V1, V2 and Strength V1."] = "Solo importa con Braking ON. ON = los escalones del frenado caen en los mismos ticks que los de tu dash (atado al reloj del dash). OFF = los escalones se cuentan desde que empieza el pull. Vale para Magnetic V1, V2 y Strength V1.",
+    ["Force limit of the pull constraint on X, Y and Z (Magnetic V2 only). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."] = "Límite de fuerza del constraint del pull en X, Y y Z (solo Magnetic V2). Suave 1e5, Por defecto 1e6, Agresivo 1e7, Extremo 1e8, Infinito = sin límite, Dash = el límite del propio dash del juego. La Y sostiene tu altura y se suelta mientras subes (saltos).",
+    ["Strength V1 only. Its own pull speed in studs/s (15 to 100, steps of 1)."] = "Solo Strength V1. Su propia velocidad de pull en studs/s (de 15 a 100, de 1 en 1).",
+    ["IK intercept: aims where the target will be when you arrive. Off = aims at where they are now."] = "Intercepción por IK: apunta a donde estará el objetivo cuando llegues. Apagado = apunta a donde está ahora.",
+    ["Facing: how far in front of you the box reaches. Raycast: the ray only counts if it hits the enemy within this many studs (1.5 by default)."] = "Facing: hasta dónde llega la caja delante de ti. Raycast: el rayo solo cuenta si toca al enemigo a esta cantidad de studs o menos (1.5 por defecto).",
+    ["Facing"] = "Facing", ["Raycast"] = "Raycast", ["Detection"] = "Detección",
+    ["When the pull starts after the dash. Facing = the box in front of you. Raycast = a ray along your dash: the pull starts only if it touches the enemy within Check Length (1.5 studs by default)."] = "Cuándo arranca el pull tras el dash. Facing = la caja delante de ti. Raycast = un rayo a lo largo de tu dash: el pull solo arranca si toca al enemigo dentro de Check Length (1.5 studs por defecto).",
+    ["Raycast Interval"] = "Intervalo del raycast",
+    ["Raycast only. A ray is cast every this many frames. 2 = default, 1 = every frame (most precise, a little more cost)."] = "Solo Raycast. Se lanza un rayo cada tantos frames. 2 = por defecto, 1 = cada frame (más preciso, un poco más de coste).",
 }
 
 -- textos con numeros o variables: [patron, reemplazo]
@@ -268,6 +288,7 @@ M.PATTERNS = {
     {"^(%d+) part%(s%) copied$", "%1 parte(s) copiada(s)"},
     {"^Could not compile: (.*)$", "No se pudo compilar: %1"},
     {"^Error running V4: (.*)$", "Error al ejecutar V4: %1"},
+    {"^(%a+) detection$", function(v) return "Detección " .. v end},
 }
 
 -- se traducen aunque el idioma sea English (para que el selector diga siempre "English / Español")
