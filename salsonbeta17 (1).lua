@@ -40,6 +40,11 @@
             Pull Detection: Facing (kept) or the new Raycast (ray along the dash, must
             touch the enemy within Check Length = 1.5 studs, one ray every Raycast Interval frames, default 2). Settings > General > Pull: Sync ON / OFF,
             Detection Mode, Raycast Interval. PullDetect.lua is no longer needed.
+    beta39: STRENGTH V2 / V3: la velocidad depende de la distancia (V2 rapido lejos y lento cerca; V3 lento lejos y rapido cerca) con Distance Intensity,
+            Pull Strength como intensidad de velocidad y limites Min Speed / Max Speed
+    beta38: META UNICA (goalLift: Height Clearance + Land Height + altura de Land On Top; la usan deteccion, aim, snap y velocity 0; Land Height cuenta aunque Land On Top este OFF);
+            la Y la escribe un solo sistema (con Vertical Impulse, el impulso); el snap ya no mueve la camara; se quita Zero Hold Frames y entra Smooth Velocity To 0 con su
+            intensidad; Fixed Goal (meta fija estilo Ego Dash Hub, solo Strength V1, apagado por defecto)
     beta37: GUARDADO: las filas del panel ahora guardan solos los ajustes (antes EgoUI no guardaba las filas cuyo Table es el Config, asi que Pull Speed y casi todo
             solo se guardaba si otra cosa llamaba a saveSettings despues); el guardado ya no se rompe por un valor raro. Land Height: ajuste fino de Land On Top
     beta36: LAND ON TOP: el pull te deja encima del objetivo (Magnetic 2.5 studs sobre el torso, Strength de pie sobre su torso como Ego Dash Hub) con un IK vertical
@@ -252,8 +257,16 @@ local S = {
     snapZeroVel = true, snapRange = 0.1,
     -- zeroVelMode (multi) = que se pone a 0 con snap; elige una o varias: Horizontal (X/Z) / Vertical (Y) / Angular (giro)
     -- (los 3 = lo que antes era "All"; Horizontal + Vertical = lo que antes era "Linear")
-    -- snapHoldFrames = frames extra (despues del snap) en los que se vuelve a poner a 0 (0 = apagado)
-    zeroVelMode = {Horizontal = true, Vertical = true, Angular = true}, snapHoldFrames = 2,
+    zeroVelMode = {Horizontal = true, Vertical = true, Angular = true},
+    -- Smooth Velocity To 0 (reemplaza a Zero Hold Frames): al terminar el pull la velocidad X/Z baja poco a poco (smoothstep, como Smooth End) en vez de
+    -- caer de golpe a 0. smoothZeroAmount = intensidad 0-100 %: duracion de la bajada (30 a 300 ms) y deslizamiento maximo tras el snap (0.25 a 1.5 studs).
+    smoothZero = true, smoothZeroAmount = 50,
+    -- Fixed Goal (solo Strength V1, estilo Ego Dash Hub): el punto al que te tira se fija al empezar el pull (no persigue al objetivo ni usa el adelanto del IK)
+    fixedGoal = false,
+    -- Strength V2 / V3 (ley de velocidad segun la distancia): V2 = rapido lejos y lento cerca; V3 = lento lejos y rapido cerca.
+    -- Velocidad base = Pull Strength. strDistIntensity (0-100 %) = cuanto cambia la velocidad con la distancia (0 = constante como V1).
+    -- strMinSpeed / strMaxSpeed = limites de velocidad (studs/s) para que no sea ni demasiado lento ni demasiado rapido.
+    strDistIntensity = 60, strMinSpeed = 8, strMaxSpeed = 120,
     -- Auto Block (de "The Very Convenient Open Source Auto Block"): bloquea solo (tecla F) segun las animaciones del enemigo
     autoBlock = false, abM1 = true, abDash = true, abPunches = true, abWhirlwind = true, abCloth = true,
     abFacing = true, abAutoM1 = false, abRotate = false, abRotateMethod = "BodyGyro", abNetFlags = true,
@@ -296,7 +309,7 @@ local PERSIST = {
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "snapHoldFrames",
+    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "smoothZero", "smoothZeroAmount", "fixedGoal", "strDistIntensity", "strMinSpeed", "strMaxSpeed",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
@@ -405,8 +418,8 @@ do
     S.zeroVelMode = normSet(z, {"Horizontal", "Vertical", "Angular"}, {Horizontal = true, Vertical = true, Angular = true})
     S.targetPart = normSet(S.targetPart, {"Head", "Neck", "Torso"}, {Torso = true})
     -- Mode: "Teleport" se elimino y "Magnetic" (sin version) era el LinearVelocity de ahora = V2
-    -- Rebuild de pulls: solo existen Magnetic V1 / V2 / Strength V1 (V3-V7 pasan a V2); la deteccion es Facing o Raycast (Trajectory / Sweep pasan a Facing)
-    if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Strength V1") then S.mode = "Magnetic V2" end
+    -- Rebuild de pulls: solo existen Magnetic V1 / V2 y Strength V1 / V2 / V3 (los viejos Pull V3-V7 pasan a Magnetic V2); la deteccion es Facing o Raycast (Trajectory / Sweep pasan a Facing)
+    if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Strength V1" or S.mode == "Strength V2" or S.mode == "Strength V3") then S.mode = "Magnetic V2" end
     if S.detectMode ~= "Facing" and S.detectMode ~= "Raycast" then S.detectMode = "Facing" end
     S.pullStrength = math.clamp(math.floor((tonumber(S.pullStrength) or 35) + 0.5), 15, 100)
     S.raycastInterval = math.max(math.floor((tonumber(S.raycastInterval) or 2) + 0.5), 1)
@@ -1146,10 +1159,37 @@ local function getTargetNode(targetModel)
     return targetModel:FindFirstChild("Torso") or targetModel:FindFirstChild("UpperTorso") or targetModel:FindFirstChild("HumanoidRootPart")
 end
 
+-- META UNICA: cuanto sube la meta sobre el nodo del objetivo. La usan la deteccion (Range / Stick Distance / Facing), el aim del pull, la
+-- comprobacion de llegada, el snap y el velocity 0: todos miden contra el mismo punto.
+--   Height Clearance + Land Height (siempre, aunque Land On Top este OFF) + la altura automatica de Land On Top (solo con Land On Top ON):
+--   Strength V1 / V2 / V3 = encima de su torso, como Ego Dash Hub; Magnetic V1 / V2 = 2.5 studs sobre el torso (1.5 si apuntas a la cabeza).
+local function goalLift(targetModel, node)
+    local lift = (tonumber(S.heightClearance) or 0) + (tonumber(S.landAdjust) or 0)
+    if S.landOnTop then
+        local okL, res = pcall(function()
+            if string.find(S.mode or "", "^Strength") then
+                local rootP = getRoot()
+                local torso = (targetModel and (targetModel:FindFirstChild("UpperTorso") or targetModel:FindFirstChild("Torso")
+                    or targetModel:FindFirstChild("HumanoidRootPart"))) or node
+                local cf, size = torso.CFrame, torso.Size
+                local halfUp = (math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.LookVector.Y) * size.Z) / 2
+                local hum = rootP and rootP.Parent and rootP.Parent:FindFirstChildOfClass("Humanoid")
+                local stand = 3
+                if hum and rootP and hum.RigType ~= Enum.HumanoidRigType.R6 then stand = hum.HipHeight + rootP.Size.Y / 2 end
+                return (torso.Position.Y + halfUp + stand) - nodePos(node).Y
+            end
+            local first = selTargets()[1]
+            return (first == "Head" or first == "Neck") and 1.5 or 2.5
+        end)
+        if okL and type(res) == "number" then lift += math.clamp(res, -2, 6) end
+    end
+    return lift
+end
+
 local function getTargetPosition(targetModel)
     local node = getTargetNode(targetModel)
     if not node then return nil end
-    local basePos = nodePos(node) + Vector3.new(0, S.heightClearance, 0)
+    local basePos = nodePos(node) + Vector3.new(0, goalLift(targetModel, node), 0)
     local ping = 0
     local okPing, pv = pcall(player.GetNetworkPing, player) -- sin closure: esta funcion se llama varias veces por frame durante la ventana del pull
     if okPing and pv then ping = pv end
@@ -1964,16 +2004,12 @@ return M
 end)()
 
 
--- Teletransporte exacto por CFrame sobre el objetivo.
--- Conserva la rotación del personaje y mueve la cámara el mismo desplazamiento, así que no se reinicia.
+-- Teletransporte exacto por CFrame sobre el objetivo. Conserva la rotación del personaje.
+-- La camara NO se toca (como Ego Dash Hub): el script de camara de Roblox ya recalcula su posicion cada frame desde tu personaje.
 local function snapRootTo(r, goalPos)
     pcall(function()
-        local cam = Workspace.CurrentCamera
-        local camCF = cam and cam.CFrame
-        local delta = goalPos - r.Position
         local rot = r.CFrame - r.CFrame.Position
         r.Parent:PivotTo(CFrame.new(goalPos) * rot)
-        if cam and camCF then cam.CFrame = camCF + delta end
     end)
 end
 
@@ -2092,29 +2128,10 @@ local function startPull(part)
         pcall(function() dashVelocity:Destroy() end)
     end
 
-    -- Land On Top: altura de la meta sobre el nodo del objetivo (constante durante el pull). Strength V1 = encima de su torso, como Ego Dash Hub
-    -- (torso + mitad de su alto + lo que mide tu cuerpo de pie); Magnetic V1 / V2 = 2.5 studs sobre el torso (1.5 si apuntas a la cabeza).
+    -- La meta sube goalLift (Height Clearance + Land Height + altura automatica de Land On Top): la MISMA que usa la deteccion. Constante durante el pull.
     Move.pullVy = nil
-    local landY = 0
-    if S.landOnTop then
-        local okL, res = pcall(function()
-            if S.mode == "Strength V1" then
-                local torso = (targetModel and (targetModel:FindFirstChild("UpperTorso") or targetModel:FindFirstChild("Torso")
-                    or targetModel:FindFirstChild("HumanoidRootPart"))) or part
-                local cf, size = torso.CFrame, torso.Size
-                local halfUp = (math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.LookVector.Y) * size.Z) / 2
-                local hum = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
-                local stand = 3
-                if hum and hum.RigType ~= Enum.HumanoidRigType.R6 then stand = hum.HipHeight + root.Size.Y / 2 end
-                return (torso.Position.Y + halfUp + stand) - nodePos(part).Y
-            end
-            local first = selTargets()[1]
-            return (first == "Head" or first == "Neck") and 1.5 or 2.5
-        end)
-        if okL and type(res) == "number" then landY = math.clamp(res, -2, 6) end
-        landY += tonumber(S.landAdjust) or 0 -- Land Height (ajuste fino en Tuning)
-    end
-    local clearanceOffset = Vector3.new(0, S.heightClearance + landY, 0)
+    local clearanceOffset = Vector3.new(0, goalLift(targetModel, part), 0)
+    local vertTrack = S.landOnTop or (tonumber(S.landAdjust) or 0) ~= 0 -- hay que subir / bajar hasta la meta (si no, la altura no llega a cerrarse)
 
     -- velocidad horizontal del objetivo (limitada para ignorar valores absurdos por lag)
     local function flatVelOf(p)
@@ -2152,8 +2169,11 @@ local function startPull(part)
 
     -- Mode (se fija al empezar el pull). Solo cambia COMO se aplica la velocidad y de DONDE sale su valor; la direccion (IK), el frenado
     -- (stepped decay), el snap, Inertia, Zero Velocity... son los mismos en los tres.
-    local useStrength = (S.mode == "Strength V1")
+    local useStrength = string.find(S.mode or "", "^Strength") ~= nil -- Strength V1 / V2 / V3
+    local distLaw = (S.mode == "Strength V2" and 2) or (S.mode == "Strength V3" and 3) or nil -- ley de velocidad segun la distancia (V2 / V3)
     local useDirect = (S.mode == "Magnetic V1") or useStrength -- escriben AssemblyLinearVelocity; V2 usa el LinearVelocity
+    local fixedMode = useStrength and S.fixedGoal and true or false -- Fixed Goal: la meta se fija en el primer frame
+    local fixedAim = nil
     local lv = setupLinearMotion(root, useDirect)
     if not lv then return end
 
@@ -2163,6 +2183,21 @@ local function startPull(part)
     -- Velocidad base: Magnetic V1 / V2 = Pull Speed; Strength V1 = Pull Strength (15-100).
     local baseSpeed = useStrength and strength or math.max(tonumber(S.pullSpeed) or 160, 1)
     local maxSpeed = baseSpeed -- velocidad de referencia del pull (Inertia y Natural Pull parten de ella)
+
+    -- STRENGTH V2 / V3: la velocidad cambia con la distancia horizontal que queda respecto a la de salida (x = 1 lejos, 0 encima del objetivo).
+    --   V2 (rapido lejos, lento cerca): factor = (1 - I) + 2*I*x      V3 (lento lejos, rapido cerca): factor = (1 + I) - 2*I*x
+    --   I = Distance Intensity; velocidad = Pull Strength x factor, siempre entre Min Speed y Max Speed. Con I = 0 es constante (como Strength V1).
+    local dI = math.clamp((tonumber(S.strDistIntensity) or 60) / 100, 0, 1)
+    local minS = math.clamp(tonumber(S.strMinSpeed) or 8, 1, 200)
+    local maxS = math.clamp(tonumber(S.strMaxSpeed) or 120, 5, 400)
+    if minS > maxS then minS = maxS end
+    local startDistRef = nil -- distancia al empezar (referencia de la ley)
+    local function lawSpeed(d)
+        local x = 1
+        if d and startDistRef then x = math.clamp(d / math.max(startDistRef, 2), 0, 1) end
+        local f = (distLaw == 2) and ((1 - dI) + 2 * dI * x) or ((1 + dI) - 2 * dI * x)
+        return math.clamp(baseSpeed * f, minS, maxS)
+    end
 
     -- Reloj del dash (solo cuenta con Braking ON). Sync ON: los escalones del stepped decay caen en los mismos ticks que los del dash.
     -- Sync OFF (o sin dash reciente): los escalones se cuentan desde que empieza el pull.
@@ -2176,7 +2211,9 @@ local function startPull(part)
             local r0 = getRoot()
             if r0 then
                 local c = r0.AssemblyLinearVelocity
-                r0.AssemblyLinearVelocity = Vector3.new(v.X, Move.pullVy or c.Y, v.Z)
+                -- Y con un solo escritor: con Vertical Impulse + Land On Top la Y la lleva solo el impulso (lee Move.pullVy); si no, la escribe el pull
+                local y = (Move.pullVy and not Move.impConn) and Move.pullVy or c.Y
+                r0.AssemblyLinearVelocity = Vector3.new(v.X, y, v.Z)
             end
         elseif pullLinearVel and pullLinearVel.Parent then
             -- Max Force en X, Y y Z. La Y sostiene tu altura (velocidad vertical = Impulse Lift si Vertical Impulse esta ON, si no 0) y se suelta
@@ -2185,6 +2222,7 @@ local function startPull(part)
             local lift = Move.pullVy or (S.vImpulse and math.clamp(S.vImpulseLift or 0, 0, 40) or 0)
             local r0 = getRoot()
             local fy = (r0 and r0.AssemblyLinearVelocity.Y > lift + 1) and 0 or mf
+            if Move.pullVy and Move.impConn then fy = 0 end -- Y con un solo escritor: el impulso
             pullLinearVel.MaxAxesForce = Vector3.new(mf, fy, mf)
             pullLinearVel.VectorVelocity = Vector3.new(v.X, lift, v.Z)
         end
@@ -2201,6 +2239,9 @@ local function startPull(part)
     local ik = {} -- estado del IK de este pull (la direccion filtrada)
     local decelRadius = 5.0
     local startDist = nil -- distancia horizontal al empezar el pull
+    local lastVel = Vector3.zero -- ultima velocidad X/Z aplicada (Smooth Velocity To 0 baja desde ella)
+    local ramp = nil -- {t0, T, v0, conn}: bajada suave de la velocidad al terminar el pull
+    local lastH = nil -- distancia horizontal del frame anterior (la usa la ley de velocidad de Strength V2 / V3 antes de resolver el IK)
     local lastSpeed = nil -- velocidad horizontal que se aplico el frame anterior (la usa el IK para calcular el tiempo de contacto)
     local flowDir, flowSpeed = nil, 0 -- Flow: direccion y velocidad suavizadas
     local natVel = nil -- Natural Pull: velocidad X/Z que se aplica de verdad (aceleracion limitada)
@@ -2255,49 +2296,62 @@ local function startPull(part)
         if type(z) ~= "table" then return {Horizontal = true, Vertical = true, Angular = true} end
         return z
     end
-    local function zeroByMode(r)
+    local function zeroByMode(r, skipH) -- skipH: la bajada suave ya se ocupa de la velocidad horizontal
         local z = zeroSet()
-        if z.Horizontal or z.Vertical then
+        local zh = z.Horizontal and not skipH
+        if zh or z.Vertical then
             local v = r.AssemblyLinearVelocity
-            r.AssemblyLinearVelocity = Vector3.new(z.Horizontal and 0 or v.X, z.Vertical and 0 or v.Y, z.Horizontal and 0 or v.Z)
+            r.AssemblyLinearVelocity = Vector3.new(zh and 0 or v.X, z.Vertical and 0 or v.Y, zh and 0 or v.Z)
         end
         if z.Angular then
             r.AssemblyAngularVelocity = Vector3.zero
         end
     end
 
-    -- Zero Hold Frames: despues del snap vuelve a poner la velocidad a 0 durante N frames, para que la fisica del juego
-    -- no te empuje de vuelta. Se cancela si empieza otro pull, si saltas, o si Inertia esta activa (ella maneja el final).
-    local function holdZeroAfterSnap()
-        local frames = math.floor((tonumber(S.snapHoldFrames) or 0) + 0.5)
-        if frames <= 0 or tailMode() then return end
-        local lv0 = pullLinearVel
-        task.spawn(function()
-            for _ = 1, frames do
-                RunService.Heartbeat:Wait()
-                local r2 = getRoot()
-                if not alive or not r2 or not r2.Parent then return end
-                if pullLinearVel and pullLinearVel ~= lv0 then return end -- empezo otro pull
-                local hum = r2.Parent:FindFirstChildOfClass("Humanoid")
-                if hum and hum:GetState() == Enum.HumanoidStateType.Jumping then return end
-                zeroByMode(r2)
+    -- SMOOTH VELOCITY TO 0 (como Smooth End): al terminar el pull la velocidad X/Z no cae de golpe a 0, baja con smoothstep desde la que llevabas.
+    -- Intensidad 0-100 %: duracion 30 ms a 300 ms y deslizamiento maximo permitido tras el snap (0.25 a 1.5 studs). El deslizamiento es
+    -- velocidad x duracion / 2, asi que con una velocidad alta la bajada se acorta sola para no pasarte del objetivo (si queda < 20 ms se corta como siempre).
+    -- Solo en finish() (Instant Stop corta al instante y con Inertia ON ella lleva el final). La conexion vive en pullConn: stopPull la corta.
+    local function rampRunning()
+        return ramp ~= nil and ramp.conn ~= nil and ramp.conn.Connected and not ramp.done
+    end
+    local function startRamp()
+        if not S.smoothZero or ramp then return rampRunning() end
+        local amt = math.clamp((tonumber(S.smoothZeroAmount) or 50) / 100, 0, 1)
+        local T = 0.03 + 0.27 * amt
+        local hs = lastVel.Magnitude
+        if hs > 0.5 then T = math.min(T, 2 * (0.25 + 1.25 * amt) / hs) end
+        if T < 0.02 then return false end
+        local okS, sig = pcall(function() return RunService.PreSimulation end)
+        if not okS or not sig then sig = RunService.Heartbeat end
+        local rr = {t0 = os.clock(), T = T, v0 = lastVel, done = false}
+        ramp = rr
+        rr.conn = sig:Connect(function()
+            local k = (os.clock() - rr.t0) / rr.T
+            if k >= 1 then
+                rr.done = true
+                rr.conn:Disconnect()
+                applyPullVel(Vector3.zero)
+                return
             end
+            applyPullVel(rr.v0 * (1 - k * k * (3 - 2 * k)))
         end)
+        pullConn = rr.conn
+        return true
     end
 
     local function settleAfterSnap(r, snapped)
         if not S.snapZeroVel or not r or not r.Parent then return end
         if snapped then
-            if zeroSet().Horizontal then
+            if zeroSet().Horizontal and not rampRunning() then
                 applyPullVel(Vector3.zero)
             end
-            zeroByMode(r)
-            holdZeroAfterSnap()
+            zeroByMode(r, rampRunning())
         else
             local dv = dashVelocity
             dashVelocity = nil
             if dv and dv.Parent then pcall(function() dv:Destroy() end) end
-            setHorizontalVelocityZero(r)
+            if not rampRunning() then setHorizontalVelocityZero(r) end
         end
     end
 
@@ -2311,11 +2365,13 @@ local function startPull(part)
         local myLV = pullLinearVel
 
         -- Freno inmediato: la ultima velocidad (hasta la del dash / Pull Strength)
-        -- seguia activa durante los frames de comprobacion y arrastraba al personaje.
+        -- seguia activa durante los frames de comprobacion y arrastraba al personaje. Con Smooth Velocity To 0 baja suave en vez de cortarse.
         -- (Con Inertia activa no se frena aqui: ella se encarga del final.)
         if not tail then
-            applyPullVel(Vector3.zero)
-            setHorizontalVelocityZero(getRoot())
+            if not startRamp() then
+                applyPullVel(Vector3.zero)
+                setHorizontalVelocityZero(getRoot())
+            end
         end
 
         task.spawn(function()
@@ -2383,7 +2439,12 @@ local function startPull(part)
                 if pullLinearVel ~= myLV then return end -- se cancelo o empezo otro pull
             end
 
-            -- 3) Velocity a 0: siempre termina quieto, haya llegado o no
+            -- 3) Velocity a 0: siempre termina quieto, haya llegado o no (si la bajada suave sigue en marcha, se espera a que acabe)
+            while rampRunning() do RunService.Heartbeat:Wait() end
+            if not alive or not r.Parent then
+                stopPull(true)
+                return
+            end
             applyPullVel(Vector3.zero)
             setHorizontalVelocityZero(r)
 
@@ -2507,7 +2568,13 @@ local function startPull(part)
         end
 
         -- donde esta el objetivo ahora (con Ping Compensation)
-        local aim = S.pingComp and (compensatedPos(part) + clearanceOffset) or (nodePos(part) + clearanceOffset)
+        local aim
+        if fixedMode then
+            fixedAim = fixedAim or (S.pingComp and (compensatedPos(part) + clearanceOffset) or (nodePos(part) + clearanceOffset))
+            aim = fixedAim
+        else
+            aim = S.pingComp and (compensatedPos(part) + clearanceOffset) or (nodePos(part) + clearanceOffset)
+        end
 
         local now = os.clock()
         local elapsed = now - t0
@@ -2515,14 +2582,16 @@ local function startPull(part)
         local fdt = math.max(dt or (1 / 60), 1 / 240)
 
         -- velocidad base de este frame (Pull Speed / Pull Strength) con el frenado en escalones si Braking esta ON
-        local sp0 = baseSpeed * brakeAt(now, elapsed)
+        local brk = brakeAt(now, elapsed)
+        local sp0 = (distLaw and lawSpeed(lastH) or baseSpeed) * brk
 
         -- IK: direccion hacia el punto de contacto (Predict Target = intercepcion; apagado = apunta a donde esta ahora). La direccion gira con slerp.
         -- El tiempo de contacto se calcula con la velocidad que de verdad llevas (la del frame anterior, tras Smooth / Flow / Natural Pull / Blend)
         -- y no con la teorica: asi el punto de contacto es el real (en las pruebas el error final baja de 0.47 a 0.05 studs sin Smooth / Natural).
         local ikSpeed = lastSpeed and math.max(lastSpeed, sp0 * 0.25) or sp0
-        local dir, hDist = IK.solve(ik, r.Position, aim, S.predictTarget and targetFlatVel(part) or nil, ikSpeed, safeDt, LEAD_MAX)
-        if not startDist then startDist = hDist end
+        local dir, hDist = IK.solve(ik, r.Position, aim, (S.predictTarget and not fixedMode) and targetFlatVel(part) or nil, ikSpeed, safeDt, LEAD_MAX)
+        if not startDist then startDist = hDist startDistRef = hDist end
+        lastH = hDist
         if hDist <= stopDist then
             if S.instantStop then instantEnd() else finish() end
             return
@@ -2530,7 +2599,8 @@ local function startPull(part)
 
         -- Smooth: mezcla el perfil lineal con una curva suave (Curve). 0% = perfil lineal
         local smoothI = S.smooth and math.clamp((S.smoothAmount or 0) / 100, 0, 1) or 0
-        local speed = sp0 * profile(hDist, startDist, smoothI, elapsed)
+        -- Strength V2 / V3: la ley de la distancia sustituye a Deceleration / Smooth (si no, se anularian entre si)
+        local speed = distLaw and (lawSpeed(hDist) * brk) or (sp0 * profile(hDist, startDist, smoothI, elapsed))
         if useStrength and S.smoothEnd then speed = speed * smoothEndScale(elapsed, hDist) end
 
         -- alcance del IK: nunca mas rapido que la distancia que queda en este frame
@@ -2594,7 +2664,7 @@ local function startPull(part)
         --   1) ACELERACION LIMITADA: la velocidad aplicada solo puede cambiar accel*dt por frame (accel = velocidad base / rampT).
         --   2) LLEGADA: la velocidad nunca supera sqrt(2 * accel * distancia): frena de forma continua y llega casi a 0 pegado al objetivo.
         --   rampT va de 0.03 s (0%) a min(0.30 s, 60% de Pull Duration) (100%).
-        if S.natural then
+        if S.natural and distLaw ~= 3 then -- en V3 el limite de llegada de Natural Pull frenaria justo cuando debe acelerar
             local amt = math.clamp((S.naturalAmount or 40) / 100, 0, 1)
             local rampMax = math.min(0.30, math.max(duration * 0.6, 0.06))
             local rampT = 0.03 + (rampMax - 0.03) * amt
@@ -2617,11 +2687,12 @@ local function startPull(part)
         end
 
         lastSpeed = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+        lastVel = Vector3.new(vel.X, 0, vel.Z)
 
         -- IK vertical (Land On Top): la velocidad Y lleva tu altura a la de la meta a la vez que avanzas (linea recta en 3D, como el Magnetic V1 original):
         -- ritmo = velocidad horizontal / distancia horizontal (llegas arriba justo cuando llegas al objetivo), con un minimo de 8/s para cerrar el hueco
         -- aunque Smooth End / el frenado casi te paren, y sin pasarte de la altura en este frame. Aritmetica pura.
-        if S.landOnTop then
+        if vertTrack then
             local dy = aim.Y - r.Position.Y
             local rate = math.max(lastSpeed / math.max(hDist, 0.05), 8)
             local reach = math.abs(dy) / safeDt
@@ -3501,8 +3572,8 @@ tabMain:Build({
         notify("Prismatic Hub", v and "Pull module active" or "Pull module standby")
     end),
     tog("Dash Cancel", "dashCancel"),
-    desc(pick("Mode", "mode", {"Magnetic V1", "Magnetic V2", "Strength V1"}, function(v) notify("Mode", "Movement set to " .. v) end),
-        "Magnetic V1 = AssemblyLinearVelocity each frame (direct), at Pull Speed. Magnetic V2 = a LinearVelocity constraint (firmer), at Pull Speed. Strength V1 = Ego Dash Hub style: its own speed, Pull Strength (15-100), with Smooth End. All three aim with IK."),
+    desc(pick("Mode", "mode", {"Magnetic V1", "Magnetic V2", "Strength V1", "Strength V2", "Strength V3"}, function(v) notify("Mode", "Movement set to " .. v) end),
+        "Magnetic V1 = AssemblyLinearVelocity each frame (direct), at Pull Speed. Magnetic V2 = a LinearVelocity constraint (firmer), at Pull Speed. Strength V1 = Ego Dash Hub style: its own speed, Pull Strength (15-100), with Smooth End. Strength V2 = fast when the target is far, slower as it gets close. Strength V3 = slow when far, faster as it gets close. All aim with IK."),
     {Type = "Info", Height = 92, Text = "<b>IK</b> solves, every frame and in closed form, the direction that lands you on the target's predicted position, turns it with slerp at a limited rate and never lets your speed go past the distance that is left. <b>Braking</b> (off by default) adds the dash's stepped decay: x0.95 every 1/60 s."},
 
     {Type = "Section", Title = "Magnetic V1"},
@@ -3519,8 +3590,15 @@ tabMain:Build({
     {Type = "Section", Title = "Strength V1"},
     {Type = "Info", Height = 58, Text = "<b>Ego Dash Hub</b> pull: its own speed, <b>Pull Strength</b>, written in AssemblyLinearVelocity (X/Z, Y stays free). Direction by IK."},
     desc(sld("Pull Strength", "pullStrength", 15, 100, 1, function(v) return tostring(math.floor(v + 0.5)) end),
-        "Strength V1 only. Its own pull speed in studs/s (15 to 100, steps of 1)."),
-    desc(tog("Smooth End", "smoothEnd"), "Strength V1 only. Removes the shake at the end of the pull: the speed eases to zero over the last part of Pull Duration and softens within 1 stud of the target. Off = raw ending."),
+        "Strength V1 / V2 / V3. Their pull speed in studs/s (15 to 100, steps of 1). V2 and V3 scale it with the distance."),
+    desc(tog("Fixed Goal", "fixedGoal"), "Strength modes only. Ego Dash Hub style: the point you are pulled to is fixed when the pull starts (no chasing, no IK lead). Off = it follows the target. With no initial teleport, a moving target can end up far from the fixed point."),
+    desc(tog("Smooth End", "smoothEnd"), "Strength modes only. Removes the shake at the end of the pull: the speed eases to zero over the last part of Pull Duration and softens within 1 stud of the target. Off = raw ending."),
+
+    {Type = "Section", Title = "Strength V2 / V3"},
+    {Type = "Info", Height = 104, Text = "<b>Strength V2</b>: starts fast when the target is far and slows down as it gets close. <b>Strength V3</b>: starts slow and speeds up as it gets close. Speed intensity = <b>Pull Strength</b>; how much the distance matters = <b>Distance Intensity</b>. Both replace Deceleration / Smooth, and V3 skips Natural Pull's arrival limit."},
+    desc(sld("Distance Intensity", "strDistIntensity", 0, 100, 5, pct), "How much the distance changes the speed. 0% = constant (like Strength V1). 100% = from the slowest limit to double the Pull Strength. V2: faster when far. V3: faster when close."),
+    desc(sld("Min Speed", "strMinSpeed", 1, 60, 1, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end), "Slowest the pull can go, so it never crawls."),
+    desc(sld("Max Speed", "strMaxSpeed", 20, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end), "Fastest the pull can go, so it never gets too violent. V3 needs enough Pull Duration or Pull Strength to arrive."),
 
     {Type = "Section", Title = "Braking"},
     desc(tog("Braking", "brake", function(v) notify("Braking", v and "Stepped decay ON" or "Stepped decay OFF") end),
@@ -3575,7 +3653,8 @@ tabMain:Build({
     desc(tog("Zero Velocity On Snap", "snapZeroVel"), "Snap in range: stop dead. Else: kill dash."),
     desc(sld("Snap Range", "snapRange", 0.1, 2, 0.1, studs), "Distance to the target where the snap (and zero velocity) kicks in."),
     desc(pickMulti("Zero Velocity Mode", "zeroVelMode", {"Horizontal", "Vertical", "Angular"}), "What the snap zeroes. Pick any: Horizontal = X/Z, Vertical = Y, Angular = spin."),
-    desc(sld("Zero Hold Frames", "snapHoldFrames", 0, 5, 1, function(v) local n = math.floor(v + 0.5) return n == 0 and "Off" or (n .. (n == 1 and " frame" or " frames")) end), "Keeps zeroing for extra frames after the snap. 0 = off."),
+    desc(tog("Smooth Velocity To 0", "smoothZero"), "At the end of the pull your speed fades to 0 like Smooth End instead of dropping at once. A fast pull shortens the fade by itself so you don't slide past the target. Instant Stop and Inertia keep their own ending."),
+    desc(sld("Smooth Zero Intensity", "smoothZeroAmount", 0, 100, 5, pct), "Longer fade and a little more slide allowed after the snap. 0% = very short, 100% = up to 0.3 s.")
     tog("Inertia", "inertia"),
     sld("Inertia Strength", "inertiaAmount", 0, 100, 5, pct),
     sld("Inertia Time", "inertiaTime", 0.05, 0.5, 0.01, secs),
@@ -3601,9 +3680,9 @@ tabMain:Build({
     desc(sld("Impulse Lift", "vImpulseLift", 0, 20, 0.5, function(v) return string.format("%.1f studs/s", v) end), "Holds a slow upward speed during the pull. 0 = just keeps your height."),
     sld("Pull Duration", "pullDuration", 0.1, 3, 0.01, secs),
     sld("Noclip Extra Time", "noclipExtra", 0, 1, 0.01, secs),
-    desc(tog("Land On Top", "landOnTop"), "The pull leaves you ON TOP of the target (Magnetic: 2.5 studs above the torso, Strength V1: standing on it like Ego Dash Hub) and climbs / drops there while you move in. Off = you end at torso height."),
+    desc(tog("Land On Top", "landOnTop"), "The pull leaves you ON TOP of the target (Magnetic: 2.5 studs above the torso, Strength: standing on it like Ego Dash Hub) and climbs / drops there while you move in. Off = you end at torso height."),
     desc(sld("Land Height", "landAdjust", -4, 4, 0.1, function(v) return string.format("%+.1f studs", v) end),
-        "Fine tune of Land On Top, on top of the automatic height. Negative = you land lower, positive = higher. Default -1.0."),
+        "Fine tune of the landing height. It is added to the target like Height Clearance, so detection, aim, snap and velocity 0 all use it, even with Land On Top off. Negative = lower, positive = higher. Default -1.0."),
     sld("Height Clearance", "heightClearance", 0, 4, 0.1, studs),
 
     {Type = "Section", Title = "Detection Window"},
@@ -3931,7 +4010,7 @@ tabSettings:Build({
 
     {Type = "Section", Title = "Pull"},
     desc(tog("Sync", "sync", function(v) notify("Sync", v and "Sync ON" or "Sync OFF") end),
-        "Only matters with Braking ON. ON = the braking steps land on the same ticks as your dash (locked to the dash clock). OFF = the steps are counted from the start of the pull. Applies to Magnetic V1, V2 and Strength V1."),
+        "Only matters with Braking ON. ON = the braking steps land on the same ticks as your dash (locked to the dash clock). OFF = the steps are counted from the start of the pull. Applies to every pull mode."),
     desc(pick("Detection Mode", "detectMode", {"Facing", "Raycast"}, function(v) Detect.reset() notify("Detection", v .. " detection") end),
         "When the pull starts after the dash. Facing = the box in front of you. Raycast = a ray along your dash: the pull starts only if it touches the enemy within Check Length (1.5 studs by default)."),
     desc(sld("Raycast Interval", "raycastInterval", 1, 30, 1, function(v) local n = math.floor(v + 0.5) return n == 1 and "1 frame" or (n .. " frames") end),
