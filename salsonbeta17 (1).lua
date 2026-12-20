@@ -4024,24 +4024,29 @@ loadstring(
             warn("[Ghost Hub] plan A failed: " .. tostring(err))
             pcall(function() warn("[Ghost Hub] probe: " .. ghProbe(compile)) end)
 
-            -- Plan B: el hook y el cartel de Plan A ya corrieron; solo se vuelve a lanzar el script remoto con el entorno global del executor
+            -- Plan B: el hook y el cartel de Plan A ya corrieron; se vuelve a lanzar solo el script remoto con un entorno que REGISTRA
+            -- cada nombre global que busca y no encuentra (asi se ve cual es el "nil" al que llama el script ofuscado).
             local body = fetchRemote(GHOST_REMOTE)
             local f2 = body and compile(body)
             if f2 then
-                pcall(function()
-                    local genv = getgenv and getgenv()
-                    local base = getfenv and getfenv(1)
-                    if setfenv and genv and base then
-                        setfenv(f2, setmetatable({}, {
-                            __index = function(_, k)
-                                local v = genv[k]
-                                if v == nil then v = base[k] end
-                                return v
-                            end,
-                            __newindex = function(_, k, v) genv[k] = v end,
-                        }))
-                    end
-                end)
+                local nilReads, seen = {}, {}
+                local genv = getgenv and getgenv()
+                local base = getfenv and getfenv(1)
+                local proxy
+                proxy = setmetatable({}, {
+                    __index = function(_, k)
+                        local v
+                        if genv then v = genv[k] end
+                        if v == nil and base then v = base[k] end
+                        if v == nil and not seen[k] then
+                            seen[k] = true
+                            nilReads[#nilReads + 1] = tostring(k)
+                        end
+                        return v
+                    end,
+                    __newindex = function(_, k, v) (genv or base or _G)[k] = v end,
+                })
+                local okEnv = pcall(function() setfenv(f2, proxy) end)
                 local ok2, err2 = xpcall(f2, ghTrace)
                 if ok2 then
                     GH.loaded = true
@@ -4049,7 +4054,29 @@ loadstring(
                     GH.busy = false
                     return
                 end
-                warn("[Ghost Hub] plan B failed: " .. tostring(err2))
+                warn("[Ghost Hub] plan B failed (setfenv " .. (okEnv and "ok" or "failed") .. "): " .. tostring(err2))
+                warn("[Ghost Hub] plan B globals read as nil: [" .. table.concat(nilReads, ", ") .. "]")
+            end
+
+            -- Plan C: el mismo script remoto pero lanzado desde otro hilo (task.defer), con el entorno normal
+            if body then
+                local f3 = compile(body)
+                if f3 then
+                    local doneC, okC, errC = false, false, nil
+                    task.defer(function()
+                        okC, errC = xpcall(f3, ghTrace)
+                        doneC = true
+                    end)
+                    local t0 = os.clock()
+                    while not doneC and os.clock() - t0 < 8 do task.wait() end
+                    if doneC and okC then
+                        GH.loaded = true
+                        notify(GH.Name, "Loaded (plan C)")
+                        GH.busy = false
+                        return
+                    end
+                    warn("[Ghost Hub] plan C failed: " .. tostring(errC or "timeout"))
+                end
             end
 
             local who = (identifyexecutor and select(1, identifyexecutor())) or "unknown executor"
