@@ -3963,6 +3963,32 @@ loadstring(
 ]==]
 
     local GH = {Name = "Ghost Hub", busy = false, loaded = false}
+    local GHOST_REMOTE = "https://raw.githubusercontent.com/tienkhanh11/spicy/refs/heads/main/GhostHub.lua"
+
+    local function ghTrace(e)
+        local tb = (debug and debug.traceback) and debug.traceback("", 2) or ""
+        return tostring(e) .. tb
+    end
+
+    -- Sonda: que globales ve un chunk compilado con loadstring (lo que ve el script remoto) frente a lo que ve el hub
+    local function ghProbe(compile)
+        local names = {"getfenv", "unpack", "newproxy", "setmetatable", "getmetatable", "select", "bit32", "string", "table", "math", "coroutine", "loadstring", "getgenv", "task", "game"}
+        local hubSide = {getfenv = getfenv, unpack = unpack, newproxy = newproxy, setmetatable = setmetatable, getmetatable = getmetatable,
+            select = select, bit32 = bit32, string = string, table = table, math = math, coroutine = coroutine, loadstring = loadstring,
+            getgenv = getgenv, task = task, game = game}
+        local chunkSide
+        local f = compile("return {getfenv = getfenv, unpack = unpack, newproxy = newproxy, setmetatable = setmetatable, getmetatable = getmetatable, select = select, bit32 = bit32, string = string, table = table, math = math, coroutine = coroutine, loadstring = loadstring, getgenv = getgenv, task = task, game = game}")
+        if f then
+            local okc, res = pcall(f)
+            if okc then chunkSide = res end
+        end
+        local hubNil, chunkNil = {}, {}
+        for _, n in ipairs(names) do
+            if hubSide[n] == nil then hubNil[#hubNil + 1] = n end
+            if chunkSide and chunkSide[n] == nil then chunkNil[#chunkNil + 1] = n end
+        end
+        return "hub nil: [" .. table.concat(hubNil, ",") .. "] | chunk nil: [" .. (chunkSide and table.concat(chunkNil, ",") or "probe failed") .. "]"
+    end
 
     function L.loadGhostHub()
         if GH.busy then
@@ -3981,24 +4007,53 @@ loadstring(
         GH.busy = true
         notify(GH.Name, "Loading...")
         task.spawn(function()
+            -- Plan A: tu script tal cual
             local fn, cerr = compile(GHOST_SRC)
             if not fn then
                 notify(GH.Name, "Could not compile: " .. tostring(cerr))
                 GH.busy = false
                 return
             end
-            local ok, err = xpcall(fn, function(e)
-                local tb = (debug and debug.traceback) and debug.traceback("", 2) or ""
-                return tostring(e) .. tb
-            end)
+            local ok, err = xpcall(fn, ghTrace)
             if ok then
                 GH.loaded = true
                 notify(GH.Name, "Loaded")
-            else
-                warn("[Ghost Hub] " .. tostring(err))
-                local who = (identifyexecutor and select(1, identifyexecutor())) or "unknown executor"
-                notify(GH.Name, "Failed (" .. tostring(who) .. "): " .. tostring(err):match("^[^\n]*"))
+                GH.busy = false
+                return
             end
+            warn("[Ghost Hub] plan A failed: " .. tostring(err))
+            pcall(function() warn("[Ghost Hub] probe: " .. ghProbe(compile)) end)
+
+            -- Plan B: el hook y el cartel de Plan A ya corrieron; solo se vuelve a lanzar el script remoto con el entorno global del executor
+            local body = fetchRemote(GHOST_REMOTE)
+            local f2 = body and compile(body)
+            if f2 then
+                pcall(function()
+                    local genv = getgenv and getgenv()
+                    local base = getfenv and getfenv(1)
+                    if setfenv and genv and base then
+                        setfenv(f2, setmetatable({}, {
+                            __index = function(_, k)
+                                local v = genv[k]
+                                if v == nil then v = base[k] end
+                                return v
+                            end,
+                            __newindex = function(_, k, v) genv[k] = v end,
+                        }))
+                    end
+                end)
+                local ok2, err2 = xpcall(f2, ghTrace)
+                if ok2 then
+                    GH.loaded = true
+                    notify(GH.Name, "Loaded (plan B)")
+                    GH.busy = false
+                    return
+                end
+                warn("[Ghost Hub] plan B failed: " .. tostring(err2))
+            end
+
+            local who = (identifyexecutor and select(1, identifyexecutor())) or "unknown executor"
+            notify(GH.Name, "Failed (" .. tostring(who) .. "): see console")
             GH.busy = false
         end)
     end
