@@ -141,7 +141,7 @@ M.ES = {
     -- Visuals
     ["Lock Pull Pos"] = "Fijar posición del pull", ["Pull Size"] = "Tamaño del pull",
     ["Button Transparency"] = "Transparencia del botón", ["Roundness"] = "Redondez", ["FPS Boost"] = "Más FPS",
-    ["Load V4"] = "Cargar V4", ["Scripts"] = "Scripts", ["Masterstrap"] = "Masterstrap", ["Ghost Hub"] = "Ghost Hub", ["Load Ghost Hub"] = "Cargar Ghost Hub", ["Downloads and runs Ghost Hub from GitHub."] = "Descarga y ejecuta Ghost Hub desde GitHub.", ["Copies the FFlags and loads the V4 loader."] = "Copia las FFlags y carga el loader V4.",
+    ["Load V4"] = "Cargar V4", ["Scripts"] = "Scripts", ["Masterstrap"] = "Masterstrap", ["Ghost Hub"] = "Ghost Hub", ["Load Ghost Hub"] = "Cargar Ghost Hub", ["Runs Ghost Hub."] = "Ejecuta Ghost Hub.", ["Copies the FFlags and loads the V4 loader."] = "Copia las FFlags y carga el loader V4.",
     ["LOAD"] = "CARGAR", ["Headless"] = "Sin cabeza", ["Enable Fonts"] = "Activar fuentes",
     ["Font Size"] = "Tamaño de fuente", ["Restart Font"] = "Reiniciar fuente", ["RESTART"] = "REINICIAR",
     ["Default Font"] = "Fuente por defecto", ["DEFAULT"] = "DEFECTO",

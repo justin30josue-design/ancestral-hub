@@ -40,8 +40,8 @@
             Pull Detection: Facing (kept) or the new Raycast (ray along the dash, must
             touch the enemy within Check Length = 1.5 studs, one ray every Raycast Interval frames, default 2). Settings > General > Pull: Sync ON / OFF,
             Detection Mode, Raycast Interval. PullDetect.lua is no longer needed.
-    beta41: nueva pestana SCRIPTS (Extras): cargador de scripts externos. Masterstrap V4 se muda aqui desde Visuals y se anade Ghost Hub (Load Ghost Hub);
-            los dos usan el mismo cargador (descarga, compila y ejecuta una sola vez)
+    beta41: nueva pestana SCRIPTS (Extras): cargador de scripts externos. Masterstrap V4 se muda aqui desde Visuals y se anade Ghost Hub (Load Ghost Hub, el script va dentro de este archivo);
+            cada script se ejecuta una sola vez
     beta40: HITBOX EXPANDER (Hitbox.lua v3): agranda HRP / cabeza / torso de los demas EN TU PANTALLA, con On / Off y ajustes (tamano, alto, transparencia, color, material,
             partes, CanCollide, equipo, muertos, distancia maxima, frecuencia); guarda los valores originales y los devuelve al apagarlo
     beta39: STRENGTH V2 / V3: la velocidad depende de la distancia (V2 rapido lejos y lento cerca; V3 lento lejos y rapido cerca) con Distance Intensity,
@@ -3824,95 +3824,171 @@ tabVisuals:Build({
     end),
 })
 
--- SCRIPTS REMOTOS: cargador generico (Masterstrap V4, Ghost Hub...). Descarga el script de GitHub, lo compila y lo ejecuta una sola vez.
--- Si el script trae FFLAGS, las copia al portapapeles cada vez que se pulsa el boton (como hacia Masterstrap V4).
-local MSV4 = {
-    Name = "Masterstrap V4",
-    URL = "https://raw.githubusercontent.com/justin30josue-design/M-sterstrapv4/refs/heads/main/v4.lua",
-    FFLAGS = [=[{
+-- SCRIPTS: cargadores de Masterstrap V4 y Ghost Hub (pestana Scripts). Todo vive dentro de una funcion para no gastar locales del script principal.
+-- Cada script se ejecuta una sola vez; si ya esta cargado, solo avisa.
+local ScriptLoaders = (function()
+    local L = {}
+
+    -- Masterstrap V4: copia las FFlags al portapapeles (cada vez que se pulsa) y carga el loader desde GitHub
+    local MSV4 = {
+        Name = "Masterstrap V4",
+        URL = "https://raw.githubusercontent.com/justin30josue-design/M-sterstrapv4/refs/heads/main/v4.lua",
+        FFLAGS = [=[{
   "FIntMaxCloudAssetDimension": "1",
   "RenderTextureTotalBudgetCount": 0
 }]=],
-    busy = false,
-    loaded = false,
-}
+        busy = false,
+        loaded = false,
+    }
 
-local GHOSTHUB = {
-    Name = "Ghost Hub",
-    -- loadstring(game:HttpGet("https://raw.githubusercontent.com/justin30josue-design/ancestral-hub/refs/heads/main/GhostHub.lua"))()
-    URL = "https://raw.githubusercontent.com/justin30josue-design/ancestral-hub/refs/heads/main/GhostHub.lua",
-    busy = false,
-    loaded = false,
-}
-
-local function fetchRemote(url)
-    local ok, body = pcall(function() return game:HttpGet(url) end)
-    if ok and type(body) == "string" and #body > 0 then return body end
-    local req = (syn and syn.request) or (fluxus and fluxus.request) or request or http_request or httpRequest
-    if req then
-        local ok2, res = pcall(req, {Url = url, Method = "GET"})
-        if ok2 and type(res) == "table" and type(res.Body) == "string" and #res.Body > 0 then
-            return res.Body
+    local function fetchRemote(url)
+        local ok, body = pcall(function() return game:HttpGet(url) end)
+        if ok and type(body) == "string" and #body > 0 then return body end
+        local req = (syn and syn.request) or (fluxus and fluxus.request) or request or http_request or httpRequest
+        if req then
+            local ok2, res = pcall(req, {Url = url, Method = "GET"})
+            if ok2 and type(res) == "table" and type(res.Body) == "string" and #res.Body > 0 then
+                return res.Body
+            end
         end
-    end
-    return nil
-end
-
-local function loadRemote(info)
-    local name = info.Name
-    if info.busy then
-        notify(name, "Already loading...")
-        return
+        return nil
     end
 
-    -- 1) FFlags al portapapeles (solo si el script las trae; siempre que se pulsa el boton)
-    local copied = false
-    if info.FFLAGS then
+    function L.loadMasterstrap()
+        local name = MSV4.Name
+        if MSV4.busy then
+            notify(name, "Already loading...")
+            return
+        end
+
         local clip = setclipboard or toclipboard or (Clipboard and Clipboard.set)
-        copied = (clip and pcall(clip, info.FFLAGS)) and true or false
-    end
+        local copied = (clip and pcall(clip, MSV4.FFLAGS)) and true or false
 
-    if info.loaded then
-        if info.FFLAGS then
+        if MSV4.loaded then
             notify(name, copied and "Already loaded - FFlags copied" or "Already loaded (no clipboard here)")
-        else
-            notify(name, "Already loaded")
+            return
         end
-        return
+
+        MSV4.busy = true
+        notify(name, copied and "FFlags copied - loading V4..." or "Loading V4 (no clipboard here)...")
+        task.spawn(function()
+            local body = fetchRemote(MSV4.URL)
+            if not body then
+                notify(name, "Download failed - check your connection")
+                MSV4.busy = false
+                return
+            end
+            local compile = loadstring or load
+            local fn, cerr
+            if compile then fn, cerr = compile(body) end
+            if not fn then
+                notify(name, "Could not compile: " .. tostring(cerr))
+                MSV4.busy = false
+                return
+            end
+            local okRun, rerr = pcall(fn)
+            if okRun then
+                MSV4.loaded = true
+                notify(name, "Loaded")
+            else
+                notify(name, "Error running V4: " .. tostring(rerr))
+            end
+            MSV4.busy = false
+        end)
     end
 
-    -- 2) Descargar y ejecutar
-    info.busy = true
-    if info.FFLAGS then
-        notify(name, copied and "FFlags copied - loading..." or "Loading (no clipboard here)...")
-    else
-        notify(name, "Loading...")
+    -- Ghost Hub: el script va escrito aqui mismo (ya no se descarga de este repo)
+    local GH = {Name = "Ghost Hub", busy = false, loaded = false}
+
+    local function runGhostHub()
+        local tweenService = game:GetService("TweenService")
+        local coreGui = game:GetService("CoreGui")
+
+        getgenv().key_system = false
+        getgenv().valid_key = true
+
+        local rawmetatable = getrawmetatable(game)
+        local namecall = rawmetatable.__namecall
+
+        setreadonly(rawmetatable, false)
+        rawmetatable.__namecall = newcclosure(function(p2, ...)
+          if getnamecallmethod() == "UserOwnsGamePassAsync" then
+            return true
+          end
+
+          return namecall(p2, ...)
+        end)
+        setreadonly(rawmetatable, true)
+
+        local javierBYPASS = Instance.new("ScreenGui")
+        local mainFrame = Instance.new("Frame")
+        local textLabel = Instance.new("TextLabel")
+        local uiCorner = Instance.new("UICorner")
+
+        javierBYPASS.Name = "JAVIER_BYPASS"
+        javierBYPASS.Parent = coreGui
+        javierBYPASS.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+        mainFrame.Name = "MainFrame"
+        mainFrame.Parent = javierBYPASS
+        mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+        mainFrame.Position = UDim2.new(0.5, -125, 0.4, 0)
+        mainFrame.Size = UDim2.new(0, 250, 0, 60)
+        mainFrame.BackgroundTransparency = 1
+
+        uiCorner.Parent = mainFrame
+
+        textLabel.Parent = mainFrame
+        textLabel.BackgroundTransparency = 1
+        textLabel.Size = UDim2.new(1, 0, 1, 0)
+        textLabel.Font = Enum.Font.GothamBold
+        textLabel.Text = "MADE BY JAVIER"
+        textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+        textLabel.TextSize = 18
+        textLabel.TextTransparency = 1
+
+        tweenService:Create(mainFrame, TweenInfo.new(1), { BackgroundTransparency = 0.2 }):Play()
+        tweenService:Create(textLabel, TweenInfo.new(1), { TextTransparency = 0 }):Play()
+
+        task.delay(4, function()
+          tweenService:Create(mainFrame, TweenInfo.new(1), { BackgroundTransparency = 1 }):Play()
+          tweenService:Create(textLabel, TweenInfo.new(1), { TextTransparency = 1 }):Play()
+
+          task.wait(1.1)
+          javierBYPASS:Destroy()
+        end)
+
+        warn("ENJOOOY")
+        loadstring(
+          game:HttpGet("https://raw.githubusercontent.com/tienkhanh11/spicy/refs/heads/main/GhostHub.lua")
+        )()
     end
-    task.spawn(function()
-        local body = fetchRemote(info.URL)
-        if not body then
-            notify(name, "Download failed - check your connection")
-            info.busy = false
+
+    function L.loadGhostHub()
+        if GH.busy then
+            notify(GH.Name, "Already loading...")
             return
         end
-        local compile = loadstring or load
-        local fn, cerr
-        if compile then fn, cerr = compile(body) end
-        if not fn then
-            notify(name, "Could not compile: " .. tostring(cerr))
-            info.busy = false
+        if GH.loaded then
+            notify(GH.Name, "Already loaded")
             return
         end
-        local okRun, rerr = pcall(fn)
-        if okRun then
-            info.loaded = true
-            notify(name, "Loaded")
-        else
-            notify(name, "Error running script: " .. tostring(rerr))
-        end
-        info.busy = false
-    end)
-end
+        GH.busy = true
+        notify(GH.Name, "Loading...")
+        task.spawn(function()
+            local okRun, rerr = pcall(runGhostHub)
+            if okRun then
+                GH.loaded = true
+                notify(GH.Name, "Loaded")
+            else
+                notify(GH.Name, "Error running script: " .. tostring(rerr))
+            end
+            GH.busy = false
+        end)
+    end
+
+    return L
+end)()
 
 tabVisuals:Build({
     {Type = "SubTab", Title = "Fonts"},
@@ -4017,13 +4093,12 @@ end
 -- ---------------------------------------------------------------------
 -- SCRIPTS: cargadores de otros scripts (Masterstrap V4, Ghost Hub)
 -- ---------------------------------------------------------------------
-local tabScripts = win:AddTab("Scripts", {Section = "Extras", Icon = "document"})
-tabScripts:Build({
+win:AddTab("Scripts", {Section = "Extras", Icon = "document"}):Build({
     {Type = "Section", Title = "Masterstrap"},
-    {Type = "Button", Title = "Load V4", Desc = "Copies the FFlags and loads the V4 loader.", Label = "LOAD", Callback = function() loadRemote(MSV4) end},
+    {Type = "Button", Title = "Load V4", Desc = "Copies the FFlags and loads the V4 loader.", Label = "LOAD", Callback = function() ScriptLoaders.loadMasterstrap() end},
 
     {Type = "Section", Title = "Ghost Hub"},
-    {Type = "Button", Title = "Load Ghost Hub", Desc = "Downloads and runs Ghost Hub from GitHub.", Label = "LOAD", Callback = function() loadRemote(GHOSTHUB) end},
+    {Type = "Button", Title = "Load Ghost Hub", Desc = "Runs Ghost Hub.", Label = "LOAD", Callback = function() ScriptLoaders.loadGhostHub() end},
 })
 
 -- ---------------------------------------------------------------------
