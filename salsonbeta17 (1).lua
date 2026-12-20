@@ -40,6 +40,8 @@
             Pull Detection: Facing (kept) or the new Raycast (ray along the dash, must
             touch the enemy within Check Length = 1.5 studs, one ray every Raycast Interval frames, default 2). Settings > General > Pull: Sync ON / OFF,
             Detection Mode, Raycast Interval. PullDetect.lua is no longer needed.
+    beta40: HITBOX EXPANDER (Hitbox.lua v3): agranda HRP / cabeza / torso de los demas EN TU PANTALLA, con On / Off y ajustes (tamano, alto, transparencia, color, material,
+            partes, CanCollide, equipo, muertos, distancia maxima, frecuencia); guarda los valores originales y los devuelve al apagarlo
     beta39: STRENGTH V2 / V3: la velocidad depende de la distancia (V2 rapido lejos y lento cerca; V3 lento lejos y rapido cerca) con Distance Intensity,
             Pull Strength como intensidad de velocidad y limites Min Speed / Max Speed
     beta38: META UNICA (goalLift: Height Clearance + Land Height + altura de Land On Top; la usan deteccion, aim, snap y velocity 0; Land Height cuenta aunque Land On Top este OFF);
@@ -280,6 +282,11 @@ local S = {
     absSync = true, absSyncXZ = 1, absSyncY = 1, absSyncLerp = 0.05,
     -- Hitbox (Hitbox.lua): colliders invisibles pegados a los demas jugadores. Se carga al arrancar.
     hitbox = true,
+    -- Hitbox Expander (Hitbox.lua v3): agranda las partes de los demas jugadores EN TU PANTALLA. Apagado por defecto.
+    --   hbxSize = ancho / fondo, hbxHeight = alto (studs); hbxTransparency 0-1 (1 = invisible); hbxColor / hbxMaterial; hbxParts = set {HumanoidRootPart, Head, Torso};
+    --   hbxCanCollide; hbxTeamCheck = salta a tus companeros; hbxSkipDead; hbxRange = distancia maxima (0 = sin limite); hbxRate = frames entre pasadas
+    hbxOn = false, hbxSize = 30, hbxHeight = 30, hbxTransparency = 1, hbxColor = "White", hbxMaterial = "Plastic",
+    hbxParts = {HumanoidRootPart = true}, hbxCanCollide = false, hbxTeamCheck = false, hbxSkipDead = true, hbxRange = 0, hbxRate = 2,
     -- Pull Detection: cuando arranca el pull tras el dash. detectMode = "Facing" (la caja de siempre: Check Length x Check Width) o "Raycast"
     -- (un rayo a lo largo de tu dash; solo cuenta si toca al objetivo a <= Check Length studs). raycastInterval = cada cuantos frames se lanza el rayo.
     detectMode = "Facing", raycastInterval = 2,
@@ -318,7 +325,7 @@ local PERSIST = {
     "dcButtonVisible", "dcButtonLocked", "dcButtonSize", "dcButtonRoundness", "dcButtonTransparency", "dcButtonPosX", "dcButtonPosY", "dcMode",
     "language",
     "autoDash", "autoDashDelay", "autoDashCooldown", "autoJump", "autoJumpDelay", "autoJumpPower",
-    "absSync", "absSyncXZ", "absSyncY", "absSyncLerp", "hitbox", "detectMode", "raycastInterval",
+    "absSync", "absSyncXZ", "absSyncY", "absSyncLerp", "hitbox", "hbxOn", "hbxSize", "hbxHeight", "hbxTransparency", "hbxColor", "hbxMaterial", "hbxParts", "hbxCanCollide", "hbxTeamCheck", "hbxSkipDead", "hbxRange", "hbxRate", "detectMode", "raycastInterval",
     "preset", "presets", "lookVersion",
 }
 
@@ -417,6 +424,10 @@ do
     end
     S.zeroVelMode = normSet(z, {"Horizontal", "Vertical", "Angular"}, {Horizontal = true, Vertical = true, Angular = true})
     S.targetPart = normSet(S.targetPart, {"Head", "Neck", "Torso"}, {Torso = true})
+    S.hbxParts = normSet(S.hbxParts, {"HumanoidRootPart", "Head", "Torso"}, {HumanoidRootPart = true})
+    local okColor = {White = true, Red = true, Green = true, Blue = true, Purple = true, Yellow = true}
+    if not okColor[S.hbxColor] then S.hbxColor = "White" end
+    if not (S.hbxMaterial == "Plastic" or S.hbxMaterial == "Neon" or S.hbxMaterial == "ForceField") then S.hbxMaterial = "Plastic" end
     -- Mode: "Teleport" se elimino y "Magnetic" (sin version) era el LinearVelocity de ahora = V2
     -- Rebuild de pulls: solo existen Magnetic V1 / V2 y Strength V1 / V2 / V3 (los viejos Pull V3-V7 pasan a Magnetic V2); la deteccion es Facing o Raycast (Trajectory / Sweep pasan a Facing)
     if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Strength V1" or S.mode == "Strength V2" or S.mode == "Strength V3") then S.mode = "Magnetic V2" end
@@ -3423,11 +3434,11 @@ local AbsoluteSync = Remote.make({
     files = {"AbsoluteSync.lua"},
     wanted = function() return S.absSync end,
 })
--- Hitbox.lua: colliders invisibles en los demas jugadores. Se descarga al arrancar si Hitbox esta encendido (por defecto si)
+-- Hitbox.lua: colliders invisibles en los demas jugadores (Hitbox) y Hitbox Expander. Se descarga al arrancar si alguno de los dos esta encendido
 local HitboxMod = Remote.make({
     label = "Hitbox", api = 1, minSize = 1500,
     files = {"Hitbox.lua"},
-    wanted = function() return S.hitbox end,
+    wanted = function() return S.hitbox or S.hbxOn end,
 })
 -- Cosmetics.lua: Headless / Korblox. Se descarga al arrancar si ya estaban encendidos o en cuanto enciendes uno
 local Cosmetics = Remote.make({
@@ -3775,6 +3786,23 @@ tabAutoDash:Build({
         HitboxMod.sync()
         notify("Hitbox", v and "Hitbox ON" or "Hitbox OFF")
     end), "Invisible colliders on the other players (client side). Loads on start."),
+
+    {Type = "Section", Title = "Hitbox Expander"},
+    desc(tog("Hitbox Expander", "hbxOn", function(v)
+        HitboxMod.sync()
+        notify("Hitbox Expander", v and "Hitbox Expander ON" or "Hitbox Expander OFF")
+    end), "Makes the other players' parts bigger on YOUR screen (client side). Off = everything goes back to how it was. It only works in games that check those parts on your side."),
+    desc(sld("Size", "hbxSize", 2, 100, 1, function(v) return string.format("%d studs", math.floor(v + 0.5)) end), "Width and depth of the expanded parts."),
+    desc(sld("Height", "hbxHeight", 2, 100, 1, function(v) return string.format("%d studs", math.floor(v + 0.5)) end), "Height of the expanded parts."),
+    desc(sld("Transparency", "hbxTransparency", 0, 1, 0.05, function(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end), "100% = invisible. Lower it to see the hitbox."),
+    pick("Color", "hbxColor", {"White", "Red", "Green", "Blue", "Purple", "Yellow"}),
+    pick("Material", "hbxMaterial", {"Plastic", "Neon", "ForceField"}),
+    desc(pickMulti("Parts", "hbxParts", {"HumanoidRootPart", "Head", "Torso"}), "Which parts get expanded. HumanoidRootPart is the usual one; Head and Torso make the visible body bigger if Transparency is low."),
+    desc(tog("Can Collide", "hbxCanCollide"), "Off = the big box doesn't push you or block you (recommended)."),
+    desc(tog("Skip Teammates", "hbxTeamCheck"), "Players on your team keep their normal size."),
+    desc(tog("Skip Dead", "hbxSkipDead"), "Dead players keep their normal size."),
+    desc(sld("Max Distance", "hbxRange", 0, 1000, 10, function(v) return v < 5 and "Unlimited" or string.format("%d studs", math.floor(v + 0.5)) end), "Only players closer than this get expanded; the rest stay normal. 0 = unlimited."),
+    desc(sld("Update Every", "hbxRate", 1, 10, 1, function(v) return v < 1.5 and "every frame" or string.format("every %d frames", math.floor(v + 0.5)) end), "How often it re-applies the size. Higher = lighter on the game, but a respawned player stays normal a bit longer."),
 })
 
 local tabVisuals = win:AddTab("Visuals", {Section = "Extras", Icon = "eye"})
