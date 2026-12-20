@@ -40,6 +40,8 @@
             Pull Detection: Facing (kept) or the new Raycast (ray along the dash, must
             touch the enemy within Check Length = 1.5 studs, one ray every Raycast Interval frames, default 2). Settings > General > Pull: Sync ON / OFF,
             Detection Mode, Raycast Interval. PullDetect.lua is no longer needed.
+    beta41: nueva pestana SCRIPTS (Extras): cargador de scripts externos. Masterstrap V4 se muda aqui desde Visuals y se anade Ghost Hub (Load Ghost Hub);
+            los dos usan el mismo cargador (descarga, compila y ejecuta una sola vez)
     beta40: HITBOX EXPANDER (Hitbox.lua v3): agranda HRP / cabeza / torso de los demas EN TU PANTALLA, con On / Off y ajustes (tamano, alto, transparencia, color, material,
             partes, CanCollide, equipo, muertos, distancia maxima, frecuencia); guarda los valores originales y los devuelve al apagarlo
     beta39: STRENGTH V2 / V3: la velocidad depende de la distancia (V2 rapido lejos y lento cerca; V3 lento lejos y rapido cerca) con Distance Intensity,
@@ -3822,8 +3824,10 @@ tabVisuals:Build({
     end),
 })
 
--- MASTERSTRAP V4: al pulsar "Load V4" copia las FFlags al portapapeles y carga el loader
+-- SCRIPTS REMOTOS: cargador generico (Masterstrap V4, Ghost Hub...). Descarga el script de GitHub, lo compila y lo ejecuta una sola vez.
+-- Si el script trae FFLAGS, las copia al portapapeles cada vez que se pulsa el boton (como hacia Masterstrap V4).
 local MSV4 = {
+    Name = "Masterstrap V4",
     URL = "https://raw.githubusercontent.com/justin30josue-design/M-sterstrapv4/refs/heads/main/v4.lua",
     FFLAGS = [=[{
   "FIntMaxCloudAssetDimension": "1",
@@ -3833,12 +3837,20 @@ local MSV4 = {
     loaded = false,
 }
 
-function MSV4.fetch()
-    local ok, body = pcall(function() return game:HttpGet(MSV4.URL) end)
+local GHOSTHUB = {
+    Name = "Ghost Hub",
+    -- loadstring(game:HttpGet("https://raw.githubusercontent.com/justin30josue-design/ancestral-hub/refs/heads/main/GhostHub.lua"))()
+    URL = "https://raw.githubusercontent.com/justin30josue-design/ancestral-hub/refs/heads/main/GhostHub.lua",
+    busy = false,
+    loaded = false,
+}
+
+local function fetchRemote(url)
+    local ok, body = pcall(function() return game:HttpGet(url) end)
     if ok and type(body) == "string" and #body > 0 then return body end
     local req = (syn and syn.request) or (fluxus and fluxus.request) or request or http_request or httpRequest
     if req then
-        local ok2, res = pcall(req, {Url = MSV4.URL, Method = "GET"})
+        local ok2, res = pcall(req, {Url = url, Method = "GET"})
         if ok2 and type(res) == "table" and type(res.Body) == "string" and #res.Body > 0 then
             return res.Body
         end
@@ -3846,55 +3858,63 @@ function MSV4.fetch()
     return nil
 end
 
-function MSV4.load()
-    if MSV4.busy then
-        notify("Masterstrap V4", "Already loading...")
+local function loadRemote(info)
+    local name = info.Name
+    if info.busy then
+        notify(name, "Already loading...")
         return
     end
 
-    -- 1) FFlags al portapapeles (siempre que se pulsa el boton)
-    local clip = setclipboard or toclipboard or (Clipboard and Clipboard.set)
-    local copied = clip and pcall(clip, MSV4.FFLAGS)
+    -- 1) FFlags al portapapeles (solo si el script las trae; siempre que se pulsa el boton)
+    local copied = false
+    if info.FFLAGS then
+        local clip = setclipboard or toclipboard or (Clipboard and Clipboard.set)
+        copied = (clip and pcall(clip, info.FFLAGS)) and true or false
+    end
 
-    if MSV4.loaded then
-        notify("Masterstrap V4", copied and "Already loaded - FFlags copied" or "Already loaded (no clipboard here)")
+    if info.loaded then
+        if info.FFLAGS then
+            notify(name, copied and "Already loaded - FFlags copied" or "Already loaded (no clipboard here)")
+        else
+            notify(name, "Already loaded")
+        end
         return
     end
 
-    -- 2) Descargar y ejecutar el loader
-    MSV4.busy = true
-    notify("Masterstrap V4", copied and "FFlags copied - loading V4..." or "Loading V4 (no clipboard here)...")
+    -- 2) Descargar y ejecutar
+    info.busy = true
+    if info.FFLAGS then
+        notify(name, copied and "FFlags copied - loading..." or "Loading (no clipboard here)...")
+    else
+        notify(name, "Loading...")
+    end
     task.spawn(function()
-        local body = MSV4.fetch()
+        local body = fetchRemote(info.URL)
         if not body then
-            notify("Masterstrap V4", "Download failed - check your connection")
-            MSV4.busy = false
+            notify(name, "Download failed - check your connection")
+            info.busy = false
             return
         end
         local compile = loadstring or load
         local fn, cerr
         if compile then fn, cerr = compile(body) end
         if not fn then
-            notify("Masterstrap V4", "Could not compile: " .. tostring(cerr))
-            MSV4.busy = false
+            notify(name, "Could not compile: " .. tostring(cerr))
+            info.busy = false
             return
         end
         local okRun, rerr = pcall(fn)
         if okRun then
-            MSV4.loaded = true
-            notify("Masterstrap V4", "Loaded")
+            info.loaded = true
+            notify(name, "Loaded")
         else
-            notify("Masterstrap V4", "Error running V4: " .. tostring(rerr))
+            notify(name, "Error running script: " .. tostring(rerr))
         end
-        MSV4.busy = false
+        info.busy = false
     end)
 end
 
 tabVisuals:Build({
-    {Type = "SubTab", Title = "Masterstrap"},
-    {Type = "Section", Title = "Masterstrap"},
-    {Type = "Button", Title = "Load V4", Desc = "Copies the FFlags and loads the V4 loader.", Label = "LOAD", Callback = function() MSV4.load() end},
-
     {Type = "SubTab", Title = "Fonts"},
     {Type = "Section", Title = "Fonts"},
     tog("Enable Fonts", "fontsEnabled", function(v)
@@ -3993,6 +4013,18 @@ Fonts.onChange = function()
     Fonts.rowRefreshers = {}
     for _, entry in ipairs(Fonts.list) do fontRow(entry) end
 end
+
+-- ---------------------------------------------------------------------
+-- SCRIPTS: cargadores de otros scripts (Masterstrap V4, Ghost Hub)
+-- ---------------------------------------------------------------------
+local tabScripts = win:AddTab("Scripts", {Section = "Extras", Icon = "document"})
+tabScripts:Build({
+    {Type = "Section", Title = "Masterstrap"},
+    {Type = "Button", Title = "Load V4", Desc = "Copies the FFlags and loads the V4 loader.", Label = "LOAD", Callback = function() loadRemote(MSV4) end},
+
+    {Type = "Section", Title = "Ghost Hub"},
+    {Type = "Button", Title = "Load Ghost Hub", Desc = "Downloads and runs Ghost Hub from GitHub.", Label = "LOAD", Callback = function() loadRemote(GHOSTHUB) end},
+})
 
 -- ---------------------------------------------------------------------
 -- FUN: avatar (Headless / Korblox) + boton Dash Cancel
