@@ -40,7 +40,7 @@
             Pull Detection: Facing (kept) or the new Raycast (ray along the dash, must
             touch the enemy within Check Length = 1.5 studs, one ray every Raycast Interval frames, default 2). Settings > General > Pull: Sync ON / OFF,
             Detection Mode, Raycast Interval. PullDetect.lua is no longer needed.
-    beta41: nueva pestana SCRIPTS (Extras): cargador de scripts externos. Masterstrap V4 se muda aqui desde Visuals y se anade Ghost Hub (Load Ghost Hub, el script va dentro de este archivo);
+    beta41: nueva pestana SCRIPTS (Extras): cargador de scripts externos. Masterstrap V4 se muda aqui desde Visuals y se anade Ghost Hub (Load Ghost Hub, el script va dentro de este archivo, tal cual, como bloque aparte);
             cada script se ejecuta una sola vez
     beta40: HITBOX EXPANDER (Hitbox.lua v3): agranda HRP / cabeza / torso de los demas EN TU PANTALLA, con On / Off y ajustes (tamano, alto, transparencia, color, material,
             partes, CanCollide, equipo, muertos, distancia maxima, frecuencia); guarda los valores originales y los devuelve al apagarlo
@@ -3897,116 +3897,72 @@ local ScriptLoaders = (function()
         end)
     end
 
-    -- Ghost Hub: el script va escrito aqui mismo. Cada paso va protegido y avisa cual falla
-    -- (si tu executor no tiene alguna funcion, "attempt to call a nil value" ya no tumba todo).
-    local GH = {Name = "Ghost Hub", busy = false, loaded = false, hooked = false}
+    -- Ghost Hub: tu script EXACTO, sin tocar una linea. Se compila y se ejecuta como un bloque aparte (igual que pegarlo en el executor).
+    local GHOST_SRC = [==[
+local tweenService = game:GetService("TweenService")
+local coreGui = game:GetService("CoreGui")
 
-    local function ghStep(label, fn)
-        local ok, err = pcall(fn)
-        if not ok then
-            warn("[Ghost Hub] " .. label .. ": " .. tostring(err))
-        end
-        return ok, err
-    end
+getgenv().key_system = false
+getgenv().valid_key = true
 
-    local function ghHook()
-        if GH.hooked then return end
-        local roMeta = setreadonly or (make_writeable and function(t, ro)
-            if ro then if make_readonly then make_readonly(t) end else make_writeable(t) end
-        end)
-        if not (getrawmetatable and roMeta and newcclosure and getnamecallmethod) then
-            error("this executor lacks getrawmetatable / setreadonly / newcclosure / getnamecallmethod")
-        end
+local rawmetatable = getrawmetatable(game)
+local namecall = rawmetatable.__namecall
 
-        local rawmetatable = getrawmetatable(game)
-        local namecall = rawmetatable.__namecall
+setreadonly(rawmetatable, false)
+rawmetatable.__namecall = newcclosure(function(p2, ...)
+  if getnamecallmethod() == "UserOwnsGamePassAsync" then
+    return true
+  end
 
-        roMeta(rawmetatable, false)
-        rawmetatable.__namecall = newcclosure(function(p2, ...)
-            if getnamecallmethod() == "UserOwnsGamePassAsync" then
-                return true
-            end
-            return namecall(p2, ...)
-        end)
-        roMeta(rawmetatable, true)
-        GH.hooked = true
-    end
+  return namecall(p2, ...)
+end)
+setreadonly(rawmetatable, true)
 
-    local function ghBanner()
-        local tweenService = game:GetService("TweenService")
-        local parent = (gethui and gethui()) or game:GetService("CoreGui")
+local javierBYPASS = Instance.new("ScreenGui")
+local mainFrame = Instance.new("Frame")
+local textLabel = Instance.new("TextLabel")
+local uiCorner = Instance.new("UICorner")
 
-        local javierBYPASS = Instance.new("ScreenGui")
-        local mainFrame = Instance.new("Frame")
-        local textLabel = Instance.new("TextLabel")
-        local uiCorner = Instance.new("UICorner")
+javierBYPASS.Name = "JAVIER_BYPASS"
+javierBYPASS.Parent = coreGui
+javierBYPASS.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-        javierBYPASS.Name = "JAVIER_BYPASS"
-        javierBYPASS.Parent = parent
-        javierBYPASS.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+mainFrame.Name = "MainFrame"
+mainFrame.Parent = javierBYPASS
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+mainFrame.Position = UDim2.new(0.5, -125, 0.4, 0)
+mainFrame.Size = UDim2.new(0, 250, 0, 60)
+mainFrame.BackgroundTransparency = 1
 
-        mainFrame.Name = "MainFrame"
-        mainFrame.Parent = javierBYPASS
-        mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-        mainFrame.Position = UDim2.new(0.5, -125, 0.4, 0)
-        mainFrame.Size = UDim2.new(0, 250, 0, 60)
-        mainFrame.BackgroundTransparency = 1
+uiCorner.Parent = mainFrame
 
-        uiCorner.Parent = mainFrame
+textLabel.Parent = mainFrame
+textLabel.BackgroundTransparency = 1
+textLabel.Size = UDim2.new(1, 0, 1, 0)
+textLabel.Font = Enum.Font.GothamBold
+textLabel.Text = "MADE BY JAVIER"
+textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+textLabel.TextSize = 18
+textLabel.TextTransparency = 1
 
-        textLabel.Parent = mainFrame
-        textLabel.BackgroundTransparency = 1
-        textLabel.Size = UDim2.new(1, 0, 1, 0)
-        textLabel.Font = Enum.Font.GothamBold
-        textLabel.Text = "MADE BY JAVIER"
-        textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-        textLabel.TextSize = 18
-        textLabel.TextTransparency = 1
+tweenService:Create(mainFrame, TweenInfo.new(1), { BackgroundTransparency = 0.2 }):Play()
+tweenService:Create(textLabel, TweenInfo.new(1), { TextTransparency = 0 }):Play()
 
-        tweenService:Create(mainFrame, TweenInfo.new(1), { BackgroundTransparency = 0.2 }):Play()
-        tweenService:Create(textLabel, TweenInfo.new(1), { TextTransparency = 0 }):Play()
+task.delay(4, function()
+  tweenService:Create(mainFrame, TweenInfo.new(1), { BackgroundTransparency = 1 }):Play()
+  tweenService:Create(textLabel, TweenInfo.new(1), { TextTransparency = 1 }):Play()
 
-        task.delay(4, function()
-            tweenService:Create(mainFrame, TweenInfo.new(1), { BackgroundTransparency = 1 }):Play()
-            tweenService:Create(textLabel, TweenInfo.new(1), { TextTransparency = 1 }):Play()
+  task.wait(1.1)
+  javierBYPASS:Destroy()
+end)
 
-            task.wait(1.1)
-            javierBYPASS:Destroy()
-        end)
-    end
+warn("ENJOOOY")
+loadstring(
+  game:HttpGet("https://raw.githubusercontent.com/tienkhanh11/spicy/refs/heads/main/GhostHub.lua")
+)()
+]==]
 
-    -- devuelve true si el script remoto de Ghost Hub corrio; si no, false + el paso que fallo
-    local function runGhostHub()
-        -- key system apagado
-        local env = (getgenv and getgenv()) or _G
-        env.key_system = false
-        env.valid_key = true
-
-        local hookOk, hookErr = ghStep("hook", ghHook)
-        ghStep("banner", ghBanner)
-        warn("ENJOOOY")
-
-        local body = fetchRemote("https://raw.githubusercontent.com/tienkhanh11/spicy/refs/heads/main/GhostHub.lua")
-        if not body then
-            return false, "download failed (HttpGet / request not available or no connection)"
-        end
-        local compile = loadstring or load
-        if not compile then
-            return false, "this executor has no loadstring"
-        end
-        local fn, cerr = compile(body)
-        if not fn then
-            return false, "could not compile: " .. tostring(cerr)
-        end
-        local okRun, rerr = pcall(fn)
-        if not okRun then
-            return false, "script error: " .. tostring(rerr)
-        end
-        if not hookOk then
-            return true, "loaded, but the gamepass hook was skipped (" .. tostring(hookErr) .. ")"
-        end
-        return true
-    end
+    local GH = {Name = "Ghost Hub", busy = false, loaded = false}
 
     function L.loadGhostHub()
         if GH.busy then
@@ -4017,17 +3973,31 @@ local ScriptLoaders = (function()
             notify(GH.Name, "Already loaded")
             return
         end
+        local compile = loadstring or load
+        if not compile then
+            notify(GH.Name, "This executor has no loadstring")
+            return
+        end
         GH.busy = true
         notify(GH.Name, "Loading...")
         task.spawn(function()
-            local okCall, ok, info = pcall(runGhostHub)
-            if not okCall then
-                notify(GH.Name, "Error: " .. tostring(ok))
-            elseif ok then
+            local fn, cerr = compile(GHOST_SRC)
+            if not fn then
+                notify(GH.Name, "Could not compile: " .. tostring(cerr))
+                GH.busy = false
+                return
+            end
+            local ok, err = xpcall(fn, function(e)
+                local tb = (debug and debug.traceback) and debug.traceback("", 2) or ""
+                return tostring(e) .. tb
+            end)
+            if ok then
                 GH.loaded = true
-                notify(GH.Name, info and ("Loaded - " .. info) or "Loaded")
+                notify(GH.Name, "Loaded")
             else
-                notify(GH.Name, "Failed: " .. tostring(info))
+                warn("[Ghost Hub] " .. tostring(err))
+                local who = (identifyexecutor and select(1, identifyexecutor())) or "unknown executor"
+                notify(GH.Name, "Failed (" .. tostring(who) .. "): " .. tostring(err):match("^[^\n]*"))
             end
             GH.busy = false
         end)
