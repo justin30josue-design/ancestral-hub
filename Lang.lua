@@ -41,6 +41,9 @@ M.ES = {
     ["Width of the box cast along your dash."] = "Ancho de la caja lanzada a lo largo de tu dash.",
     -- Absolute Sync / Hitbox
     ["Absolute Sync"] = "Absolute Sync", ["Hitbox"] = "Hitbox",
+    ["Scripts"] = "Scripts", ["Script Loader"] = "Cargador de scripts", ["Hubs"] = "Hubs",
+    ["Scripts here come from outside this hub and run with your executor's full permissions. <b>Masterstrap V4</b> is your own repo. <b>Ghost Hub</b> is obfuscated, so its code can't be inspected: only load it if you trust the source."] = "Los scripts de aquí vienen de fuera del hub y se ejecutan con todos los permisos de tu executor. <b>Masterstrap V4</b> es tu propio repo. <b>Ghost Hub</b> está ofuscado, así que su código no se puede revisar: cárgalo solo si confías en la fuente.",
+    ["Load Ghost Hub"] = "Cargar Ghost Hub", ["Loads the Ghost Hub script (key bypass). It is obfuscated, so its code can't be checked: press LOAD twice within 5 seconds to confirm."] = "Carga el script de Ghost Hub (key bypass). Está ofuscado, así que su código no se puede revisar: pulsa CARGAR dos veces en 5 segundos para confirmar.",
     ["Hitbox Expander"] = "Expansor de hitbox", ["Makes the other players' parts bigger on YOUR screen (client side). Off = everything goes back to how it was. It only works in games that check those parts on your side."] = "Agranda las partes de los demás jugadores EN TU PANTALLA (solo de tu lado). Apagado = todo vuelve a como estaba. Solo funciona en juegos que revisan esas partes de tu lado.",
     ["Size"] = "Tamaño", ["Width and depth of the expanded parts."] = "Ancho y fondo de las partes agrandadas.",
     ["Height"] = "Alto", ["Height of the expanded parts."] = "Alto de las partes agrandadas.",
@@ -141,7 +144,7 @@ M.ES = {
     -- Visuals
     ["Lock Pull Pos"] = "Fijar posición del pull", ["Pull Size"] = "Tamaño del pull",
     ["Button Transparency"] = "Transparencia del botón", ["Roundness"] = "Redondez", ["FPS Boost"] = "Más FPS",
-    ["Load V4"] = "Cargar V4", ["Scripts"] = "Scripts", ["Masterstrap"] = "Masterstrap", ["Ghost Hub"] = "Ghost Hub", ["Load Ghost Hub"] = "Cargar Ghost Hub", ["Runs Ghost Hub."] = "Ejecuta Ghost Hub.", ["Diagnostics"] = "Diagnóstico", ["Check Executor"] = "Revisar executor", ["CHECK"] = "REVISAR", ["Shows which executor functions are missing inside the hub."] = "Muestra qué funciones del executor faltan dentro del hub.", ["Copies the FFlags and loads the V4 loader."] = "Copia las FFlags y carga el loader V4.",
+    ["Load V4"] = "Cargar V4", ["Copies the FFlags and loads the V4 loader."] = "Copia las FFlags y carga el loader V4.",
     ["LOAD"] = "CARGAR", ["Headless"] = "Sin cabeza", ["Enable Fonts"] = "Activar fuentes",
     ["Font Size"] = "Tamaño de fuente", ["Restart Font"] = "Reiniciar fuente", ["RESTART"] = "REINICIAR",
     ["Default Font"] = "Fuente por defecto", ["DEFAULT"] = "DEFECTO",
