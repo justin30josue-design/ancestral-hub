@@ -3897,28 +3897,44 @@ local ScriptLoaders = (function()
         end)
     end
 
-    -- Ghost Hub: el script va escrito aqui mismo (ya no se descarga de este repo)
-    local GH = {Name = "Ghost Hub", busy = false, loaded = false}
+    -- Ghost Hub: el script va escrito aqui mismo. Cada paso va protegido y avisa cual falla
+    -- (si tu executor no tiene alguna funcion, "attempt to call a nil value" ya no tumba todo).
+    local GH = {Name = "Ghost Hub", busy = false, loaded = false, hooked = false}
 
-    local function runGhostHub()
-        local tweenService = game:GetService("TweenService")
-        local coreGui = game:GetService("CoreGui")
+    local function ghStep(label, fn)
+        local ok, err = pcall(fn)
+        if not ok then
+            warn("[Ghost Hub] " .. label .. ": " .. tostring(err))
+        end
+        return ok, err
+    end
 
-        getgenv().key_system = false
-        getgenv().valid_key = true
+    local function ghHook()
+        if GH.hooked then return end
+        local roMeta = setreadonly or (make_writeable and function(t, ro)
+            if ro then if make_readonly then make_readonly(t) end else make_writeable(t) end
+        end)
+        if not (getrawmetatable and roMeta and newcclosure and getnamecallmethod) then
+            error("this executor lacks getrawmetatable / setreadonly / newcclosure / getnamecallmethod")
+        end
 
         local rawmetatable = getrawmetatable(game)
         local namecall = rawmetatable.__namecall
 
-        setreadonly(rawmetatable, false)
+        roMeta(rawmetatable, false)
         rawmetatable.__namecall = newcclosure(function(p2, ...)
-          if getnamecallmethod() == "UserOwnsGamePassAsync" then
-            return true
-          end
-
-          return namecall(p2, ...)
+            if getnamecallmethod() == "UserOwnsGamePassAsync" then
+                return true
+            end
+            return namecall(p2, ...)
         end)
-        setreadonly(rawmetatable, true)
+        roMeta(rawmetatable, true)
+        GH.hooked = true
+    end
+
+    local function ghBanner()
+        local tweenService = game:GetService("TweenService")
+        local parent = (gethui and gethui()) or game:GetService("CoreGui")
 
         local javierBYPASS = Instance.new("ScreenGui")
         local mainFrame = Instance.new("Frame")
@@ -3926,7 +3942,7 @@ local ScriptLoaders = (function()
         local uiCorner = Instance.new("UICorner")
 
         javierBYPASS.Name = "JAVIER_BYPASS"
-        javierBYPASS.Parent = coreGui
+        javierBYPASS.Parent = parent
         javierBYPASS.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
         mainFrame.Name = "MainFrame"
@@ -3951,17 +3967,45 @@ local ScriptLoaders = (function()
         tweenService:Create(textLabel, TweenInfo.new(1), { TextTransparency = 0 }):Play()
 
         task.delay(4, function()
-          tweenService:Create(mainFrame, TweenInfo.new(1), { BackgroundTransparency = 1 }):Play()
-          tweenService:Create(textLabel, TweenInfo.new(1), { TextTransparency = 1 }):Play()
+            tweenService:Create(mainFrame, TweenInfo.new(1), { BackgroundTransparency = 1 }):Play()
+            tweenService:Create(textLabel, TweenInfo.new(1), { TextTransparency = 1 }):Play()
 
-          task.wait(1.1)
-          javierBYPASS:Destroy()
+            task.wait(1.1)
+            javierBYPASS:Destroy()
         end)
+    end
 
+    -- devuelve true si el script remoto de Ghost Hub corrio; si no, false + el paso que fallo
+    local function runGhostHub()
+        -- key system apagado
+        local env = (getgenv and getgenv()) or _G
+        env.key_system = false
+        env.valid_key = true
+
+        local hookOk, hookErr = ghStep("hook", ghHook)
+        ghStep("banner", ghBanner)
         warn("ENJOOOY")
-        loadstring(
-          game:HttpGet("https://raw.githubusercontent.com/tienkhanh11/spicy/refs/heads/main/GhostHub.lua")
-        )()
+
+        local body = fetchRemote("https://raw.githubusercontent.com/tienkhanh11/spicy/refs/heads/main/GhostHub.lua")
+        if not body then
+            return false, "download failed (HttpGet / request not available or no connection)"
+        end
+        local compile = loadstring or load
+        if not compile then
+            return false, "this executor has no loadstring"
+        end
+        local fn, cerr = compile(body)
+        if not fn then
+            return false, "could not compile: " .. tostring(cerr)
+        end
+        local okRun, rerr = pcall(fn)
+        if not okRun then
+            return false, "script error: " .. tostring(rerr)
+        end
+        if not hookOk then
+            return true, "loaded, but the gamepass hook was skipped (" .. tostring(hookErr) .. ")"
+        end
+        return true
     end
 
     function L.loadGhostHub()
@@ -3976,12 +4020,14 @@ local ScriptLoaders = (function()
         GH.busy = true
         notify(GH.Name, "Loading...")
         task.spawn(function()
-            local okRun, rerr = pcall(runGhostHub)
-            if okRun then
+            local okCall, ok, info = pcall(runGhostHub)
+            if not okCall then
+                notify(GH.Name, "Error: " .. tostring(ok))
+            elseif ok then
                 GH.loaded = true
-                notify(GH.Name, "Loaded")
+                notify(GH.Name, info and ("Loaded - " .. info) or "Loaded")
             else
-                notify(GH.Name, "Error running script: " .. tostring(rerr))
+                notify(GH.Name, "Failed: " .. tostring(info))
             end
             GH.busy = false
         end)
