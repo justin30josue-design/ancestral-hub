@@ -4003,6 +4003,38 @@ loadstring(
         end)
     end
 
+    -- Diagnostico: que funciones del executor existen DENTRO del hub (las referencias se resuelven en el mismo entorno que el hub)
+    function L.checkExecutor()
+        local probes = {
+            {"getgenv", getgenv}, {"getrawmetatable", getrawmetatable}, {"setreadonly", setreadonly},
+            {"newcclosure", newcclosure}, {"getnamecallmethod", getnamecallmethod}, {"loadstring", loadstring},
+            {"hookmetamethod", hookmetamethod}, {"gethui", gethui}, {"identifyexecutor", identifyexecutor},
+            {"setclipboard", setclipboard}, {"request", request or http_request or (syn and syn.request)},
+        }
+        local missing = {}
+        for _, pr in ipairs(probes) do
+            if pr[2] == nil then missing[#missing + 1] = pr[1] end
+        end
+        local okHttp, httpGet = pcall(function() return game.HttpGet end)
+        if not (okHttp and httpGet) then missing[#missing + 1] = "game:HttpGet" end
+        local compile = loadstring or load
+        local okCompile = false
+        if compile then
+            local f = compile("return 1 + 1")
+            okCompile = type(f) == "function" and f() == 2
+        end
+        if not okCompile then missing[#missing + 1] = "compile+run" end
+
+        local who = "unknown"
+        if identifyexecutor then
+            local okId, name, ver = pcall(identifyexecutor)
+            if okId then who = tostring(name) .. (ver and (" " .. tostring(ver)) or "") end
+        end
+        local msg = (#missing == 0) and "Nothing missing" or ("Missing: " .. table.concat(missing, ", "))
+        warn("[Executor check] " .. who .. " | " .. msg)
+        notify("Executor check", who .. " | " .. msg)
+    end
+
     return L
 end)()
 
@@ -4115,6 +4147,9 @@ win:AddTab("Scripts", {Section = "Extras", Icon = "document"}):Build({
 
     {Type = "Section", Title = "Ghost Hub"},
     {Type = "Button", Title = "Load Ghost Hub", Desc = "Runs Ghost Hub.", Label = "LOAD", Callback = function() ScriptLoaders.loadGhostHub() end},
+
+    {Type = "Section", Title = "Diagnostics"},
+    {Type = "Button", Title = "Check Executor", Desc = "Shows which executor functions are missing inside the hub.", Label = "CHECK", Callback = function() ScriptLoaders.checkExecutor() end},
 })
 
 -- ---------------------------------------------------------------------
