@@ -12,6 +12,16 @@ local M = {API = 1}
 
 
 M.ES = {
+    -- Background Style
+    ["Background Style"] = "Estilo de fondo",
+    ["Pattern on the glass: Dots, Grid, Diamonds, Stripes or None."] = "Patrón sobre el cristal: Puntos, Cuadrícula, Rombos, Rayas o Ninguno.",
+    ["Pattern Strength"] = "Intensidad del patrón",
+    ["How visible the pattern is."] = "Qué tan visible es el patrón.",
+    ["Dots"] = "Puntos",
+    ["Grid"] = "Cuadrícula",
+    ["Diamonds"] = "Rombos",
+    ["Stripes"] = "Rayas",
+    ["None"] = "Ninguno",
     -- Visual Clones
     ["Visual Clones"] = "Clones visuales",
     ["Draws a <b>copy</b> of each nearby enemy at the position your <b>ping</b> predicts. The real player is never moved: it is only hidden on your screen while its clone exists. It uses the Ping Compensation engine (starts by itself)."] = "Dibuja una <b>copia</b> de cada enemigo cercano en la posición que predice tu <b>ping</b>. El jugador real nunca se mueve: solo se oculta en tu pantalla mientras exista su clon. Usa el motor de Ping Compensation (arranca solo).",

@@ -315,7 +315,7 @@ local PERSIST = {
     "buttonTransparency", "roundness",
     "range", "pullSpeed", "pullDuration", "noclipExtra", "heightClearance",
     "windowStart", "windowEnd", "stickDistance", "checkLength", "checkWidth",
-    "Theme", "Transparency", "Blur", "BlurAmount", "UIScale", "Corner", "Animations", "Sheen", "Notify", "Island", "audio",
+    "Theme", "Pattern", "PatternStrength", "Transparency", "Blur", "BlurAmount", "UIScale", "Corner", "Animations", "Sheen", "Notify", "Island", "audio",
     "guiKey", "masterKey", "pullKey", "cancelKey",
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
@@ -1511,6 +1511,8 @@ local cfg = {
 	adaptSmoothMin = 3,
 	adaptSmoothMax = 12,
 	adaptJitScale = 120,
+	velEstimate = true, -- estima la velocidad con los cambios de posicion (si el juego mueve por CFrame / tweens, la reportada llega en 0)
+	estWindow = 0.18,   -- ventana (s) para medir el cambio de posicion
 }
 
 local net = { rtt = 0, jit = 0.01 }
@@ -1643,6 +1645,38 @@ local function validatePos(origin, target, airborne)
 	return target
 end
 
+local watched, watchConn = {}, nil -- partes que se estan midiendo (M.watch / M.estVel) y su conexion; M.stop los suelta
+
+-- Estimador de velocidad por cambio de posicion. h = {ts = {}, ps = {}}: tiempos y posiciones recientes.
+-- Usa la muestra mas antigua dentro de cfg.estWindow (en vez de frame a frame): asi el ruido y las actualizaciones a saltos se promedian.
+local function pushSample(h, p, now)
+	local ts, ps = h.ts, h.ps
+	local n = #ts
+	if n > 0 and (p - ps[n]).Magnitude > cfg.tpDist then -- teleport: se empieza de cero
+		table.clear(ts)
+		table.clear(ps)
+		n = 0
+	end
+	n = n + 1
+	ts[n], ps[n] = now, p
+	while n > 2 and now - ts[1] > 0.3 do
+		table.remove(ts, 1)
+		table.remove(ps, 1)
+		n = n - 1
+	end
+	for i = 1, n - 1 do
+		local age = now - ts[i]
+		if age <= cfg.estWindow then
+			if age < 0.04 then return nil end -- muy poco tiempo para medir
+			local v = (p - ps[i]) / age
+			local m = v.Magnitude
+			if m ~= m or m > 5000 then return nil end
+			return v
+		end
+	end
+	return nil
+end
+
 local function updE(e, dt)
 	local root = e.root
 	local cf = root.CFrame
@@ -1650,6 +1684,19 @@ local function updE(e, dt)
 	local rv = root.AssemblyLinearVelocity
 	local rvm = rv.Magnitude
 	if rvm ~= rvm or rvm > 5000 then rv = Vector3.zero end
+
+	-- velocidad por cambio de posicion: si no concuerda con la reportada (juego que mueve por CFrame / tweens), manda la estimada
+	if cfg.velEstimate then
+		local h = e.vh
+		if not h then
+			h = {ts = {}, ps = {}}
+			e.vh = h
+		end
+		local ev = pushSample(h, p, os.clock())
+		if ev and (rv - ev).Magnitude > math.max(4, ev.Magnitude * 0.4) then
+			rv = ev
+		end
+	end
 
 	e.readCF = cf
 
@@ -1855,6 +1902,8 @@ end
 
 function M.stop()
 	running = false
+	if watchConn then watchConn:Disconnect() watchConn = nil end
+	table.clear(watched)
 	for k, c in pairs(conns) do c:Disconnect(); conns[k] = nil end
 	for _, e in pairs(ents) do
 		if cfg.visual and e.ok and e.root and e.root.Parent and e.engPos then
@@ -2005,6 +2054,55 @@ function M.config()
 end
 
 -- Añadidos para integrarlo con el pull
+-- ===== velocidad estimada de CUALQUIER parte (NPCs y objetivos que no son jugadores) =====
+local function bodyPart(part) -- se mide el cuerpo (HumanoidRootPart) aunque el pull apunte al torso o la cabeza
+	local m = part:FindFirstAncestorOfClass("Model")
+	return (m and m:FindFirstChild("HumanoidRootPart")) or part
+end
+
+local function watchStep()
+	local now = os.clock()
+	for part, w in pairs(watched) do
+		if not part.Parent or now - w.q > 2 then
+			watched[part] = nil
+		else
+			w.vel = pushSample(w, part.Position, now)
+		end
+	end
+	if next(watched) == nil and watchConn then
+		watchConn:Disconnect()
+		watchConn = nil
+	end
+end
+
+-- empieza a medir esta parte (dejar de consultarla durante 2 s la suelta sola)
+function M.watch(part)
+	if not part or not part.Parent then return end
+	part = bodyPart(part)
+	local w = watched[part]
+	if not w then
+		w = {ts = {}, ps = {}, q = 0}
+		watched[part] = w
+	end
+	w.q = os.clock()
+	if not watchConn then watchConn = RunService.Heartbeat:Connect(watchStep) end
+end
+
+-- La mejor velocidad conocida: la que reporta la fisica, salvo que no concuerde con el movimiento real (entonces la estimada)
+function M.estVel(part)
+	if not part or not part.Parent then return Vector3.zero end
+	local body = bodyPart(part)
+	M.watch(body)
+	local okV, rv = pcall(function() return body.AssemblyLinearVelocity end)
+	if not okV or not rv then rv = Vector3.zero end
+	local w = watched[body]
+	local ev = w and w.vel
+	if cfg.velEstimate and ev and (rv - ev).Magnitude > math.max(4, ev.Magnitude * 0.4) then
+		return ev
+	end
+	return rv
+end
+
 function M.delta(pl) -- desplazamiento predicho (posición predicha - posición real), ya validado contra paredes
 	local e = ents[pl]
 	if not e or not e.ok then return nil end
@@ -2151,8 +2249,7 @@ local function startPull(part)
 
     -- velocidad horizontal del objetivo (limitada para ignorar valores absurdos por lag)
     local function flatVelOf(p)
-        local okV, tv = pcall(function() return p.AssemblyLinearVelocity end)
-        if not okV or not tv then return Vector3.zero end
+        local tv = PingPred.estVel(p) -- reportada o, si no concuerda con el movimiento real (CFrame / tweens), estimada
         local flat = Vector3.new(tv.X, 0, tv.Z)
         if flat.Magnitude > 150 then flat = flat.Unit * 150 end
         return flat
@@ -2755,6 +2852,8 @@ local function doTPAndStick()
 
     local lockedTarget = findClosest()
     if not lockedTarget then return end
+    local lockedBody = lockedTarget:FindFirstChild("HumanoidRootPart")
+    if lockedBody then PingPred.watch(lockedBody) end -- historial de posiciones durante la ventana (velocidad estimada)
 
     local initialPos = getTargetPosition(lockedTarget)
     if not initialPos or (root.Position - initialPos).Magnitude > S.range then return end

@@ -1,5 +1,5 @@
 --[[
-    EgoUI  v1.7.0  |  API 1
+    EgoUI  v1.8.0  |  API 1
     UI library: liquid-glass window, tabs, rows, dynamic island, toasts.
     UI engine based on Ego's Dash Hub.
 
@@ -47,6 +47,12 @@
         Custom  : tab:Custom(height, function(row, helpers) end)
         SubTab  : {Type = "SubTab", Title, Icon}  -> inside tab:Build: the rows that follow go to that sub-tab
         Rows that use Table + Key also play the sound and save by themselves (opts.Sound / opts.OnConfigChanged).
+
+    BACKGROUND STYLE  (Appearance tab, saved in your Config table like every other appearance key)
+        Pattern = "Dots" | "Grid" | "Diamonds" | "Stripes" | "None"      default "Dots"
+        PatternStrength = 0 .. 1                                           default 0.5
+        Tiles are tiny PNGs built into the lib (written once to the workspace as EgoUI_pattern_v1_<Style>.png, no download).
+        They are tinted with the theme's text color. Needs writefile + getcustomasset; without them the pattern is simply off.
 
     WINDOW METHODS
         :AddTab(name, {Section, Icon}) :AddAppearanceTab(name, {Section, Icon}) :Show() :Hide() :Toggle() :Destroy()
@@ -134,9 +140,57 @@ local TI = {
 	back   = TweenInfo.new(0.25, Enum.EasingStyle.Back,  Enum.EasingDirection.In),
 }
 
+-- BACKGROUND STYLE: teselas PNG blancas con alfa (se tiñen con el color de texto del tema). tile = tamaño en pantalla (px)
+local PATTERNS = {
+	Dots = {tile = 20, b64 = "iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAYAAACM/rhtAAAAx0lEQVR42u2XwQrCMAyGv5b6MHqU4ZP41B7cTr7LcBgvKRYvgqu2jP+HMEjD+i3Z0iyYGT0r0rkEKEABClCAAhRgW6WK9wrFAz+AKmNSqDRuRYf65GuSweAgCTi57wIsvrYuA2a2xqJf92Y22kuj+8qYr2xNiYPbDrgCB89arswNOAJ3z6L9+yvO79hQwCW3xX2Dx8TNtplNlzhvOANnYCpKPLlvfott0gdzK/lJm+m+UYeKP+5dH3UatwQoQAEKUIACFGAbPQFI2LqojxmF+gAAAABJRU5ErkJggg=="},
+	Grid = {tile = 28, b64 = "iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAYAAACohjseAAAAd0lEQVR42u3RsQ2AQAwEwXsE/dB/TwQvkZvkkWgBay6x09GOqqo03r5uJZnrtgTOJOe6oxP0W/BKcnctmCTHqtey4FuxPn+LbWk+QEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEDAX+8Bch4RWtGSQ0EAAAAASUVORK5CYII="},
+	Diamonds = {tile = 28, b64 = "iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAYAAACohjseAAACJklEQVR42tXbvUtbYRiG8SvJce+opR2ktEICcXRsoUsXl0L/UosUBKdSZzWjUERjC/2iScHBltvB95VDKK0f53me9z0QlJMM58cZjPeV9CRheAyAP8BDYBdYS+c/Aa+AA6ABfltdQN8BtwxsJ9yPhFsBtoBhwjVmVyHJ4jFIP1ckTXR1zCVtSFqVdJbOnUkapdc2FtdiiVuWdJggM0kvWq8ZSZqm56aShlZIb1zTQgw9kN44Fn43R0bgXJFRODdkJM4FGY0zR5aAM0WWgjNDloQzQZaG6xxZIq5TZKm4zpAl4zpBlo67N7IG3L2QteDujKwJdydkbbhbI2vE3Qq5OBDVgvsf8nrIonXnJpXhbnQnkfRI0n6luH8hTyStI+konfhVKe5vyLy7fu3parv/DLwG9qyndOMjX/sz4C3wNE/3FwlZ+5FDyxfgHFAf+AY8Bj64tAKfFvIeGAMXfeAlcJqe2KkU2cZlwwzYxHNGNw497Tcpc0nP85+JxjuIOOaCJfdW4N1C3FuBdwsJCSKeuSAkiHjmgrDq47Woh1Ufr0U9NG15jM6hactjdA7vd9a7bHi/s95li4iUltNlEZHScrospsRaTZellFizXbaESGk6Okf3O/NFPTJtueSCqOrj1kIigohr6ImoPq4Vy3pGH7Vm9KmkJ5IeLHzM2TQXeLWC4wT62Lpz3/O0Z/kfSc/4awW5FYyBd+nT9gA/gTdppF1K6cDkuARkxW2mr+ss9wAAAABJRU5ErkJggg=="},
+	Stripes = {tile = 14, b64 = "iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAYAAAByDd+UAAAA9ElEQVR42r3WPWpCQRTF8TOPh8VLmlTWtlq4kOwnqwvENMEVuAEVtUmTJkGTv0WuMIgf7+PeNzAcmBn4caa6Al6AAZAAOe7C8gH4AP6AvYA1MDQwOWMV8Mr/OmCHI8sIbGbYj+Wngr6xAt4M+bZcAdP8USS2AcaA1BM2sfuyt2ZA6dGwEdYVbIx1AVthbcHWWBuwE9YU7Iw1AV2wuqAbVgd0xe6B7tgtMAS7BoZhl8BQ7BwMx3KwF+wE9oblDfOBJwwDkoDHbJQLxU4N52ej3DafQTwxoJAhe8tlULMEPAHvhaSDpELSTtKzpIWk0s4916+kryMxv1qYCGLJzgAAAABJRU5ErkJggg=="},
+}
+local PATTERN_ORDER = {"Dots", "Grid", "Diamonds", "Stripes", "None"}
+
+local B64CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local function b64decode(data)
+	data = data:gsub("[^%w%+%/=]", "")
+	local out, n, bits = {}, 0, 0
+	for c in data:gmatch(".") do
+		if c ~= "=" then
+			n = n * 64 + (B64CHARS:find(c, 1, true) - 1)
+			bits = bits + 6
+			if bits >= 8 then
+				bits = bits - 8
+				local pow = 2 ^ bits
+				out[#out + 1] = string.char(math.floor(n / pow) % 256)
+				n = n % pow
+			end
+		end
+	end
+	return table.concat(out)
+end
+
+-- escribe la tesela una sola vez y devuelve su asset (cache en memoria compartida por todas las ventanas)
+local patternAssets = {}
+local function patternAsset(style)
+	if patternAssets[style] ~= nil then return patternAssets[style] or nil end
+	local def = PATTERNS[style]
+	local getAsset = getcustomasset or getsynasset
+	if not def or not getAsset or not writefile then
+		patternAssets[style] = false
+		return nil
+	end
+	local file = "EgoUI_pattern_v1_" .. style .. ".png"
+	local ok, asset = pcall(function()
+		if not (isfile and isfile(file)) then writefile(file, b64decode(def.b64)) end
+		return getAsset(file)
+	end)
+	patternAssets[style] = (ok and asset) or false
+	return patternAssets[style] or nil
+end
+
 -- keys the lib owns inside your Config table (missing ones are filled with these)
 local DEFAULTS = {
 	Theme = "Mint", Transparency = 0.04, Blur = true, BlurAmount = 10,
+	Pattern = "Dots", PatternStrength = 0.5,
 	UIScale = 1, Corner = 25, Animations = true, Sheen = true,
 	Notify = true, Island = true,
 }
@@ -386,6 +440,26 @@ function UI:CreateWindow(opts)
 	end
 	local blobA, blobB = makeBlob(330, "accent"), makeBlob(300, "accent2")
 	blobA.Position, blobB.Position = UDim2.fromScale(0.14, 0.08), UDim2.fromScale(0.86, 0.18)
+
+	-- estilo de fondo (Dots / Grid / Diamonds / Stripes / None): una tesela PNG repetida sobre el cristal
+	local pattern = create("ImageLabel", {
+		Name = "Pattern", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+		ScaleType = Enum.ScaleType.Tile, ImageTransparency = 1, Visible = false, ZIndex = 0,
+	}, main)
+	bind(pattern, "ImageColor3", "fg")
+	local function applyPattern()
+		local def = PATTERNS[cfg.Pattern]
+		local asset = def and patternAsset(cfg.Pattern)
+		if not asset then
+			pattern.Visible = false
+			return
+		end
+		pattern.Image = asset
+		pattern.TileSize = UDim2.fromOffset(def.tile, def.tile)
+		pattern.ImageTransparency = 1 - (0.04 + 0.16 * math.clamp(tonumber(cfg.PatternStrength) or 0.5, 0, 1))
+		pattern.Visible = true
+	end
+	applyPattern()
 
 	local edge = create("UIStroke", {Thickness = 1.2, Color = Color3.new(1, 1, 1), ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, main)
 	bind(edge, "Color", function() return C(168, 180, 214):Lerp(T("accent"), 0.2) end)
@@ -1857,6 +1931,10 @@ function UI:CreateWindow(opts)
 			{Type = "Section", Title = "Look"},
 			{Type = "Choice", Title = "Theme", Desc = "Pick an accent and glass tint.", Key = "Theme", Options = UI.ThemeOrder,
 				Callback = function() applyTheme(true) changed() end},
+			{Type = "Choice", Title = "Background Style", Desc = "Pattern on the glass: Dots, Grid, Diamonds, Stripes or None.", Key = "Pattern", Options = PATTERN_ORDER,
+				Callback = function() applyPattern() changed() end},
+			{Type = "Slider", Title = "Pattern Strength", Desc = "How visible the pattern is.", Key = "PatternStrength", Min = 0, Max = 1, Step = 0.05, Format = pct,
+				Callback = function() applyPattern() changed() end},
 			{Type = "Slider", Title = "Glass Transparency", Key = "Transparency", Min = 0, Max = 0.85, Step = 0.01,
 				Format = function(v) return pct(v / 0.85) end,
 				Callback = function(v) play(backdrop, TI.fast, {BackgroundTransparency = v}) changed() end},
@@ -2035,6 +2113,7 @@ function UI:CreateWindow(opts)
 		applyScale()
 		keepOnScreen() -- otra escala de UI: la ventana sigue dentro de la pantalla
 		applyBlur()
+		applyPattern()
 		showIsland(cfg.Island)
 		if not cfg.Island and quickOpen then win:CloseIslandQuick() end
 		backdrop.BackgroundTransparency = cfg.Transparency
