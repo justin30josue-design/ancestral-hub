@@ -12,6 +12,20 @@ local M = {API = 1}
 
 
 M.ES = {
+    -- Visual Clones
+    ["Visual Clones"] = "Clones visuales",
+    ["Draws a <b>copy</b> of each nearby enemy at the position your <b>ping</b> predicts. The real player is never moved: it is only hidden on your screen while its clone exists. It uses the Ping Compensation engine (starts by itself)."] = "Dibuja una <b>copia</b> de cada enemigo cercano en la posición que predice tu <b>ping</b>. El jugador real nunca se mueve: solo se oculta en tu pantalla mientras exista su clon. Usa el motor de Ping Compensation (arranca solo).",
+    ["Shows where each enemy will be when your action reaches the server. Off = they fade back to their real position."] = "Muestra dónde estará cada enemigo cuando tu acción llegue al servidor. Apagado = vuelven suavemente a su posición real.",
+    ["Clone Range"] = "Rango del clon",
+    ["Only players closer than this get a clone; the rest look normal (saves performance)."] = "Solo los jugadores más cerca de esto tienen clon; el resto se ve normal (ahorra rendimiento).",
+    ["Max Clones"] = "Clones máximos",
+    ["At most this many clones at once (the nearest players)."] = "Como máximo tantos clones a la vez (los jugadores más cercanos).",
+    ["Enemies Only"] = "Solo enemigos",
+    ["Players on your team keep their real look (no clone)."] = "Tus compañeros de equipo se ven normales (sin clon).",
+    ["Clone Smooth"] = "Suavizado del clon",
+    ["Interpolates each clone's path between snapshots so enemies move smoothly. The delay is compensated with the enemy's speed, so it does not add lag."] = "Interpola el recorrido de cada clon entre muestras para que los enemigos se muevan suave. El retraso se compensa con la velocidad del enemigo, así que no añade lag.",
+    ["Smooth Delay"] = "Retraso del suavizado",
+    ["How far behind the interpolation buffer renders. More = smoother."] = "Cuánto se retrasa el buffer de interpolación al dibujar. Más = más suave.",
     -- Barra lateral (secciones / pestanas / sub-pestanas)
     ["Gameplay"] = "Juego", ["Extras"] = "Extras", ["System"] = "Sistema",
     ["Combat"] = "Combate", ["Targeting"] = "Objetivo", ["Defense"] = "Defensa", ["Automation"] = "Automático",

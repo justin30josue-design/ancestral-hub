@@ -297,6 +297,8 @@ local S = {
     -- Idioma de la interfaz: "English" (por defecto) o "Spanish"; se cambia en Settings
     language = "English",
     pingComp = true, pingCompAmount = 100,
+    -- Visual Clones (Clones.lua): copia del enemigo en su posicion predicha; el real no se mueve
+    cloneVisual = false, cloneRange = 80, cloneMax = 10, cloneTeamCheck = false, cloneSmooth = true, cloneSmoothDelay = 60,
     -- Apariencia (las gestiona EgoUI; Blur apagado por defecto para no tapar el juego)
     Theme = "Mint", Transparency = 0.04, Blur = false, BlurAmount = 10, UIScale = 1, Corner = 25,
     Animations = true, Sheen = true, lookVersion = 0, Notify = true, Island = true,
@@ -328,6 +330,7 @@ local PERSIST = {
     "language",
     "autoDash", "autoDashDelay", "autoDashCooldown", "autoJump", "autoJumpDelay", "autoJumpPower",
     "absSync", "absSyncXZ", "absSyncY", "absSyncLerp", "hitbox", "hbxOn", "hbxSize", "hbxHeight", "hbxTransparency", "hbxColor", "hbxMaterial", "hbxParts", "hbxCanCollide", "hbxTeamCheck", "hbxSkipDead", "hbxRange", "hbxRate", "detectMode", "raycastInterval",
+    "cloneVisual", "cloneRange", "cloneMax", "cloneTeamCheck", "cloneSmooth", "cloneSmoothDelay",
     "preset", "presets", "lookVersion",
 }
 
@@ -3456,6 +3459,14 @@ local FontsMod = Remote.make({
     wanted = function() return S.fontsEnabled end,
     extra = {Fonts = Fonts},
 })
+-- Clones.lua: Visual Clones. Se descarga al arrancar si estaba encendido o en cuanto lo enciendes (Automation > Visual Clones).
+-- Usa el motor de ping (PingPred) de este script, por eso se le pasa en "extra".
+local ClonesMod = Remote.make({
+    label = "Visual Clones", api = 1, minSize = 3000,
+    files = {"Clones.lua"},
+    wanted = function() return S.cloneVisual end,
+    extra = {PingPred = PingPred},
+})
 
 -- ---------------------------------------------------------------------
 -- ESTADO: isla, pill de estado, repintado
@@ -3522,6 +3533,7 @@ local function unload()
     pcall(AutoDash.stop)
     pcall(AbsoluteSync.stop)
     pcall(HitboxMod.stop)
+    pcall(ClonesMod.stop)
     pcall(Move.unload)
     pcall(function() win:Destroy() end)
 end
@@ -3782,6 +3794,18 @@ tabAutoDash:Build({
     desc(sld("Sync Horizontal", "absSyncXZ", 0, 3, 0.05, function(v) return string.format("x%.2f", v) end), "How far ahead you are moved sideways. 1 = your ping."),
     desc(sld("Sync Vertical", "absSyncY", 0, 3, 0.05, function(v) return string.format("x%.2f", v) end), "Same, for jumping and falling."),
     desc(sld("Sync Smoothness", "absSyncLerp", 0.01, 1, 0.01, function(v) return string.format("%.2f", v) end), "Low = smoother, high = reacts faster."),
+
+    {Type = "Section", Title = "Visual Clones"},
+    {Type = "Info", Height = 82, Text = "Draws a <b>copy</b> of each nearby enemy at the position your <b>ping</b> predicts. The real player is never moved: it is only hidden on your screen while its clone exists. It uses the Ping Compensation engine (starts by itself)."},
+    desc(tog("Visual Clones", "cloneVisual", function(v)
+        ClonesMod.sync()
+        notify("Visual Clones", v and "Predicted-position clones ON" or "Visual clones OFF")
+    end), "Shows where each enemy will be when your action reaches the server. Off = they fade back to their real position."),
+    desc(sld("Clone Range", "cloneRange", 20, 200, 10, function(v) return string.format("%d studs", math.floor(v + 0.5)) end), "Only players closer than this get a clone; the rest look normal (saves performance)."),
+    desc(sld("Max Clones", "cloneMax", 1, 20, 1, function(v) return tostring(math.floor(v + 0.5)) end), "At most this many clones at once (the nearest players)."),
+    desc(tog("Enemies Only", "cloneTeamCheck"), "Players on your team keep their real look (no clone)."),
+    desc(tog("Clone Smooth", "cloneSmooth"), "Interpolates each clone's path between snapshots so enemies move smoothly. The delay is compensated with the enemy's speed, so it does not add lag."),
+    desc(sld("Smooth Delay", "cloneSmoothDelay", 0, 200, 10, function(v) return string.format("%d ms", math.floor(v + 0.5)) end), "How far behind the interpolation buffer renders. More = smoother."),
 
     {Type = "Section", Title = "Hitbox"},
     desc(tog("Hitbox", "hitbox", function(v)
@@ -4344,4 +4368,5 @@ if S.pingComp then PingPred.start() end
 task.spawn(AutoBlock.sync)
 task.spawn(AutoDash.sync)
 task.spawn(AbsoluteSync.sync) -- Absolute Sync: carga al arrancar y avisa "Absolute Sync Loaded"
+task.spawn(ClonesMod.sync)    -- Visual Clones: solo se descarga si estaba encendido
 task.spawn(HitboxMod.sync)    -- Hitbox: carga al arrancar
