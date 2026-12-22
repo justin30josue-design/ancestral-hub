@@ -1451,36 +1451,45 @@ function UI:CreateWindow(opts)
 	local islandShine = create("UIGradient", {Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.75), NumberSequenceKeypoint.new(1, 0.1)})}, islandStroke)
 
-	-- fondo del control rapido: mismo degradado que la ventana (tema). Solo se ve con el panel abierto; va DEBAJO de la cabecera (ZIndex 50)
-	local quickBg = create("Frame", {Name = "QuickBg", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 50}, island)
-	local quickBgCorner = round(quickBg, 17)
-	bind(create("UIGradient", {Rotation = 70}, quickBg), "Color", function() return ColorSequence.new(T("bg"), T("bg2")) end)
-
-	-- glow: tres capas suaves detras de la isla; laten mientras hay actividad (win:SetIslandPulse)
-	local GLOW = {{pad = 3, idle = 0.84, hot = 0.6}, {pad = 7, idle = 0.92, hot = 0.78}, {pad = 13, idle = 0.965, hot = 0.89}}
-	for _, g in ipairs(GLOW) do
-		g.frame = create("Frame", {
-			Name = "IslandGlow", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, (opts.IslandY or 8) - g.pad),
-			BackgroundTransparency = g.idle, BorderSizePixel = 0, Visible = cfg.Island, ZIndex = 49,
-		}, islandGui)
-		bind(g.frame, "BackgroundColor3", "accent")
-		g.corner = round(g.frame, 17 + g.pad)
-	end
-	local function syncHalo()
-		for _, g in ipairs(GLOW) do
-			g.frame.Size = UDim2.fromOffset(island.Size.X.Offset + g.pad * 2, island.Size.Y.Offset + g.pad * 2)
+	-- glow: tres capas suaves detras de la isla y del panel. El degradado gira (se ve moverse) y laten con SetIslandPulse
+	local GLOW = {} -- todas las capas, para el latido y el giro
+	local function makeGlow(target, radius)
+		local set = {}
+		for i, k in ipairs({{pad = 3, idle = 0.72, hot = 0.45}, {pad = 7, idle = 0.85, hot = 0.68}, {pad = 13, idle = 0.935, hot = 0.84}}) do
+			local g = {pad = k.pad, idle = k.idle, hot = k.hot}
+			g.frame = create("Frame", {
+				Name = "IslandGlow", AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = WHITE,
+				BackgroundTransparency = g.idle, BorderSizePixel = 0, ZIndex = 49,
+			}, islandGui)
+			g.grad = create("UIGradient", {Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.45, 0.85), NumberSequenceKeypoint.new(1, 0.25)})}, g.frame)
+			bind(g.grad, "Color", accentSeq)
+			g.corner = round(g.frame, radius + g.pad)
+			set[i] = g
+			GLOW[#GLOW + 1] = g
 		end
+		local function sync()
+			local size, pos = target.Size, target.Position
+			for _, g in ipairs(set) do
+				g.frame.Position = UDim2.new(pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset - g.pad)
+				g.frame.Size = UDim2.fromOffset(size.X.Offset + g.pad * 2, size.Y.Offset + g.pad * 2)
+				g.frame.Visible = target.Visible and size.Y.Offset > 4
+			end
+		end
+		target:GetPropertyChangedSignal("Size"):Connect(sync)
+		target:GetPropertyChangedSignal("Visible"):Connect(sync)
+		sync()
+		return set
 	end
-	island:GetPropertyChangedSignal("Size"):Connect(syncHalo)
+	local islandGlow = makeGlow(island, 17)
 	-- las esquinas se redondean mas al crecer (como la isla de iOS); el glow las sigue
 	local function setRadius(r, info)
 		play(islandCorner, info, {CornerRadius = UDim.new(0, r)})
-		play(quickBgCorner, info, {CornerRadius = UDim.new(0, r)})
-		for _, g in ipairs(GLOW) do play(g.corner, info, {CornerRadius = UDim.new(0, r + g.pad)}) end
+		for _, g in ipairs(islandGlow) do play(g.corner, info, {CornerRadius = UDim.new(0, r + g.pad)}) end
 	end
 	local function showIsland(on)
 		island.Visible = on
-		for _, g in ipairs(GLOW) do g.frame.Visible = on end
+		if not on then win:CloseIslandQuick() end
 	end
 	local islandText, islandActive, islandKind = opts.IslandText or name, false, nil
 	local function dotColor()
@@ -1531,16 +1540,28 @@ function UI:CreateWindow(opts)
 	local islandBtn = create("TextButton", {BackgroundTransparency = 1, Text = "", Size = UDim2.fromScale(1, 1), ZIndex = 60}, island)
 
 	local function tr(str) return win.Translate and win.Translate(str) or str end
-	local function compactSize() return UDim2.fromOffset(math.max(96, textX + 22 + textW(tr(islandText), 12, FONT_BOLD)), 34) end
+	local P = {t0 = os.clock(), W = 300} -- isla viva (estado + tiempo) y panel del enemigo
+	P.time = islandLabel(12, true, T("accent"), 51)
+	bind(P.time, "TextColor3", "accent")
+	P.time.Position, P.time.Size, P.time.Visible = UDim2.new(1, -74, 0, 0), UDim2.fromOffset(60, 34), false
+	P.time.TextXAlignment = Enum.TextXAlignment.Right
+	local function compactSize()
+		local w = textX + 22 + textW(tr(islandText), 12, FONT_BOLD)
+		if P.live then w = textX + textW(tr(islandText), 12, FONT_BOLD) + textW(P.time.Text, 12, FONT_BOLD) + 34 end
+		return UDim2.fromOffset(math.max(96, w), 34)
+	end
 	island.Size = compactSize()
-	syncHalo()
 
 	local queue, busy, current, skip = {}, false, nil, false
-	local quickOpen = false -- panel de control rapido (se define mas abajo)
-	local quickHide -- cierra el panel al instante (sin animar); lo asigna el bloque de control rapido
+	local quickOpen = false -- panel del enemigo (se define mas abajo)
 	local function expand(it)
-		if quickOpen then quickOpen = false if quickHide then quickHide() end end
 		islandKind = it.kind
+		if quickOpen then -- panel abierto: el aviso sale en una linea dentro de la isla, sin crecer
+			idleLabel.Text = it.title
+			play(dot, TI.fast, {BackgroundColor3 = dotColor()})
+			return
+		end
+		P.time.Visible = false
 		local hasDesc = it.msg ~= nil and it.msg ~= ""
 		local w = math.clamp(math.max(textW(tr(it.title), 13, FONT_BOLD), textW(tr(it.msg or ""), 12, FONT)) + 62, 220, 380)
 		local mh = hasDesc and math.max(14, msgHeight(tr(it.msg), 12, w - 50)) or 0
@@ -1563,11 +1584,12 @@ function UI:CreateWindow(opts)
 	local function collapse()
 		islandKind = nil
 		isTitle.Visible, isDesc.Visible, barTrack.Visible = false, false, false
-		idleLabel.Visible = true
-		if icon then icon.Visible, dot.Visible = true, false end
+		idleLabel.Text, idleLabel.Visible = islandText, true
+		if icon and not P.live then icon.Visible, dot.Visible = true, false else dot.Visible = true end
+		P.time.Visible = P.live == true
 		dot.Position = UDim2.new(0, 14, 0.5, -4)
 		play(dot, TI.fast, {BackgroundColor3 = dotColor()})
-		play(island, TI.med, {Size = compactSize()})
+		play(island, TI.med, {Size = quickOpen and UDim2.fromOffset(P.W, 34) or compactSize()})
 		setRadius(17, TI.med)
 	end
 	local function runQueue()
@@ -1585,7 +1607,7 @@ function UI:CreateWindow(opts)
 					task.wait(0.05)
 				end
 				skip, current = false, nil
-				if alive and not quickOpen then collapse() end
+				if alive then collapse() end
 				task.wait(0.4)
 			end
 			busy = false
@@ -1604,255 +1626,254 @@ function UI:CreateWindow(opts)
 		end
 	end
 	-- ---------------------------------------------------------------
-	-- control rapido dentro de la isla: presets + interruptores + abrir panel (win:SetIslandQuick)
+	-- isla viva (estado + tiempo) y panel del enemigo mas cercano, debajo de la isla.
+	-- El panel nunca baja de la mitad de la pantalla: si no cabe, su contenido se desliza.
 	-- ---------------------------------------------------------------
-	local quickDef, quickTouch, quickSession = nil, 0, 0
-	local Q_W = 300
-	-- colores del panel: salen del tema de la ventana (se leen al construir el panel)
-	local function qHint() return T("sub"):Lerp(T("bg"), 0.45) end
-	local function qGroup() return T("bg"):Lerp(T("fg"), 0.08) end
-	local function qSep() return T("bg"):Lerp(T("fg"), 0.14) end
-	local function qOff() return T("off") end
-	local quick = create("CanvasGroup", {
-		Name = "Quick", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1, GroupTransparency = 1, Visible = false, ZIndex = 55,
-	}, island)
-	local quickScale = create("UIScale", {Scale = 0.92}, quick)
-	local presetChips, toggleRows = {}, {}
-	local seg = {thumb = nil, w = 0, pad = 3, h = 34, index = {}}
-	local ROW_H = 38
-
-	local function refreshQuick()
-		local d = quickDef
-		if not d then return end
-		local cur = d.Current and d.Current() or nil
-		-- control segmentado: el selector acento se desliza al preset activo
-		local idx = seg.index[cur]
-		for name, b in pairs(presetChips) do
-			play(b, TI.fast, {TextColor3 = (name == cur) and T("onacc") or T("sub")})
+	local quickDef, openQuick
+	do
+		local TOP = (opts.IslandY or 8) + 40
+		local body, title, fold, painters
+		local content, shownH = 0, nil
+		local function soft() return T("bg"):Lerp(T("fg"), 0.09) end
+		local function clock(s)
+			s = math.floor(s)
+			if s >= 3600 then return string.format("%dh %dm", s // 3600, s % 3600 // 60) end
+			if s >= 60 then return string.format("%dm %ds", s // 60, s % 60) end
+			return s .. "s"
 		end
-		if seg.thumb then
-			if idx then
-				seg.grad.Color = accentSeq()
-				play(seg.thumb, TI.spring, {Position = UDim2.fromOffset(seg.pad + (idx - 1) * seg.w, seg.pad), BackgroundTransparency = 0})
-			else
-				play(seg.thumb, TI.fast, {BackgroundTransparency = 1})
+
+		local panel = create("Frame", {
+			Name = "IslandPanel", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, TOP), Size = UDim2.fromOffset(P.W, 0),
+			BorderSizePixel = 0, ClipsDescendants = true, Visible = false, Active = true, ZIndex = 50,
+		}, islandGui)
+		bind(panel, "BackgroundColor3", "bg")
+		round(panel, 22)
+		P.shine = create("UIGradient", {Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.75), NumberSequenceKeypoint.new(1, 0.1)})}, stroke(panel, 0.15, "accent"))
+		makeGlow(panel, 22)
+
+		local function label(parent, x, y, w, h, str, size, bold, color)
+			local l = create("TextLabel", {
+				BackgroundTransparency = 1, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), Text = str,
+				Font = bold and FONT_BOLD or FONT, TextSize = size, TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 52,
+			}, parent)
+			bind(l, "TextColor3", color)
+			return l
+		end
+		local function button(parent, x, y, w, h, str, size)
+			local b = create("TextButton", {
+				AutoButtonColor = false, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), Text = str,
+				Font = FONT_BOLD, TextSize = size, BorderSizePixel = 0, ZIndex = 53, TextTruncate = Enum.TextTruncate.AtEnd,
+			}, parent)
+			round(b, 10)
+			return b
+		end
+
+		-- cabecera: plegar, nombre del enemigo, cerrar
+		fold = button(panel, 10, 7, 28, 28, "^", 15)
+		bind(fold, "BackgroundColor3", soft)
+		bind(fold, "TextColor3", "accent")
+		local close = button(panel, P.W - 38, 7, 28, 28, "X", 13)
+		bind(close, "BackgroundColor3", soft)
+		bind(close, "TextColor3", "fg")
+		title = label(panel, 48, 7, P.W - 96, 28, "", 15, true, "fg")
+
+		body = create("ScrollingFrame", {
+			Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 1, -48), BackgroundTransparency = 1, BorderSizePixel = 0,
+			ScrollBarThickness = 2, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 51,
+		}, panel)
+
+		local function build()
+			for _, c in ipairs(body:GetChildren()) do c:Destroy() end
+			painters = {}
+			local d, y, inner = quickDef, 0, P.W - 24
+			local function line()
+				local f = create("Frame", {Position = UDim2.fromOffset(12, y), Size = UDim2.fromOffset(inner, 1), BorderSizePixel = 0, ZIndex = 52}, body)
+				bind(f, "BackgroundColor3", soft)
+				y += 7
 			end
-		end
-		-- interruptores estilo iOS
-		for _, r in ipairs(toggleRows) do
-			local on = r.def.Get() and true or false
-			play(r.track, TI.med, {BackgroundColor3 = on and T("accent") or qOff()})
-			play(r.knob, TI.med, {BackgroundColor3 = on and T("onacc") or WHITE})
-			play(r.knob, TI.med, {Position = UDim2.fromOffset(on and 18 or 2, 2)})
-		end
-	end
-
-	local function buildQuick()
-		for _, c in ipairs(quick:GetChildren()) do
-			if c:IsA("GuiObject") then c:Destroy() end
-		end
-		presetChips, toggleRows = {}, {}
-		seg.thumb, seg.index = nil, {}
-		local d = quickDef
-		local y = 44
-		local function sectionLabel(txt, hint)
-			create("TextLabel", {
-				BackgroundTransparency = 1, Text = txt, Font = FONT_BOLD, TextSize = 11, TextColor3 = T("sub"),
-				TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(20, y), Size = UDim2.fromOffset(Q_W - 40, 14), ZIndex = 56,
-			}, quick)
-			if hint then
-				create("TextLabel", {
-					BackgroundTransparency = 1, Text = hint, Font = FONT, TextSize = 10, TextColor3 = qHint(),
-					TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromOffset(20, y), Size = UDim2.fromOffset(Q_W - 40, 14), ZIndex = 56,
-				}, quick)
+			local function live(l, fn) painters[#painters + 1] = function() l.Text = fn() end end
+			line()
+			for i, row in ipairs(d.Lines or {}) do -- Status / Mode, en una sola fila
+				local x = 12 + (i - 1) * 132
+				label(body, x, y, 48, 16, row[1], 12, true, "sub")
+				live(label(body, x + 50, y, 90, 16, "", 12, true, "accent"), row[2])
 			end
-			y += 20
-		end
+			if d.Lines then y += 22 end
 
-		-- presets: control segmentado. Toque = aplicar, mantener pulsado = guardar los ajustes actuales ahi
-		if d.Presets and #d.Presets > 0 then
-			sectionLabel(d.PresetsTitle or "Presets", d.PresetsHint or "Hold to save")
-			local n = #d.Presets
-			seg.w = (Q_W - 32 - seg.pad * 2) / n
-			local track = create("Frame", {
-				Position = UDim2.fromOffset(16, y), Size = UDim2.fromOffset(Q_W - 32, seg.h), BackgroundColor3 = qGroup(), BorderSizePixel = 0, ZIndex = 56,
-			}, quick)
-			round(track, seg.h / 2)
-			seg.thumb = create("Frame", {
-				Position = UDim2.fromOffset(seg.pad, seg.pad), Size = UDim2.fromOffset(seg.w, seg.h - seg.pad * 2),
-				BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 57,
-			}, track)
-			seg.grad = create("UIGradient", {Rotation = 12, Color = accentSeq()}, seg.thumb)
-			round(seg.thumb, (seg.h - seg.pad * 2) / 2)
-			for i, name in ipairs(d.Presets) do
-				seg.index[name] = i
-				local b = create("TextButton", {
-					AutoButtonColor = false, Text = d.Labels and d.Labels[name] or name, Font = FONT_BOLD, TextSize = 13, BorderSizePixel = 0, BackgroundTransparency = 1,
-					TextColor3 = T("sub"), ZIndex = 58,
-					Position = UDim2.fromOffset(seg.pad + (i - 1) * seg.w, seg.pad), Size = UDim2.fromOffset(seg.w, seg.h - seg.pad * 2),
-				}, track)
-				presetChips[name] = b
-				local down, fired, tok = false, false, 0
-				b.MouseButton1Down:Connect(function()
-					down, fired, tok = true, false, tok + 1
-					local mine = tok
-					quickTouch = os.clock()
-					play(b, TI.fast, {TextTransparency = 0.45})
-					task.delay(0.55, function()
-						if down and not fired and tok == mine and quickOpen then
-							fired = true
-							play(b, TI.spring, {TextTransparency = 0})
-							if d.OnPresetSave then d.OnPresetSave(name) end
-							refreshQuick()
-						end
-					end)
+			-- interruptores en rejilla de 3
+			local bw = math.floor((inner - 12) / 3)
+			for i, td in ipairs(d.Toggles or {}) do
+				local b = button(body, 12 + (i - 1) % 3 * (bw + 6), y + (i - 1) // 3 * 33, bw, 28, td.Label, 12)
+				painters[#painters + 1] = function()
+					local on = td.Get() and true or false
+					b.BackgroundColor3 = on and T("accent") or soft()
+					b.TextColor3 = on and T("onacc") or T("fg")
+				end
+				b.MouseButton1Click:Connect(function()
+					td.Set(not td.Get())
+					win:RefreshIslandQuick()
 				end)
-				local function release(trigger)
-					if not down then return end
-					down = false
-					quickTouch = os.clock()
-					play(b, TI.fast, {TextTransparency = 0})
-					if trigger and not fired then
-						if d.OnPreset then d.OnPreset(name) end
-						refreshQuick()
+			end
+			if d.Toggles and #d.Toggles > 0 then y += math.ceil(#d.Toggles / 3) * 33 + 3 end
+
+			-- columnas de datos
+			local tall = 0
+			for c, col in ipairs(d.Columns or {}) do
+				local x = 12 + (c - 1) * 144
+				label(body, x, y + 6, 132, 14, col.Title, 11, true, "sub")
+				for r, row in ipairs(col.Rows) do
+					label(body, x, y + 6 + r * 17, 64, 16, row[1], 12, false, "fg")
+					live(label(body, x + 66, y + 6 + r * 17, 66, 16, "", 12, true, "accent"), row[2])
+				end
+				tall = math.max(tall, #col.Rows)
+			end
+			if tall > 0 then
+				line()
+				y += tall * 17 + 20
+			end
+
+			-- presets: toque = aplicar, mantener pulsado = guardar los ajustes actuales ahi
+			if d.Presets and #d.Presets > 0 then
+				line()
+				label(body, 12, y, 130, 14, d.PresetsTitle or "Presets", 11, true, "sub")
+				label(body, 150, y, inner - 138, 14, d.PresetsHint or "Hold to save", 10, false, "sub").TextXAlignment = Enum.TextXAlignment.Right
+				y += 19
+				local n = #d.Presets
+				local pw = math.floor((inner - (n - 1) * 6) / n)
+				for i, name in ipairs(d.Presets) do
+					local b = button(body, 12 + (i - 1) * (pw + 6), y, pw, 28, d.Labels and d.Labels[name] or name, 12)
+					painters[#painters + 1] = function()
+						local on = d.Current ~= nil and d.Current() == name
+						b.BackgroundColor3 = on and T("accent") or soft()
+						b.TextColor3 = on and T("onacc") or T("sub")
+					end
+					local down, tok, at = false, 0, 0
+					b.MouseButton1Down:Connect(function()
+						down, tok, at = true, tok + 1, body.CanvasPosition.Y
+						local mine = tok
+						task.delay(0.55, function()
+							-- si el dedo estaba deslizando el panel, no se guarda nada
+							if down and tok == mine and quickOpen and math.abs(body.CanvasPosition.Y - at) < 4 then
+								down = false
+								if d.OnPresetSave then d.OnPresetSave(name) end
+								win:RefreshIslandQuick()
+							end
+						end)
+					end)
+					b.MouseButton1Up:Connect(function()
+						if not down then return end
+						down = false
+						if math.abs(body.CanvasPosition.Y - at) < 4 and d.OnPreset then d.OnPreset(name) end
+						win:RefreshIslandQuick()
+					end)
+					b.MouseLeave:Connect(function() down = false end)
+				end
+				y += 34
+			end
+			content = y
+			body.CanvasSize = UDim2.fromOffset(0, y)
+		end
+
+		local function paint()
+			if not quickDef then return end
+			title.Text = quickDef.Title and quickDef.Title() or ""
+			for _, f in ipairs(painters) do f() end
+		end
+
+		-- alto del panel: lo que ocupa el contenido, pero sin pasar de la mitad de la pantalla
+		local function resize()
+			local h = 42
+			if not P.folded then
+				local half = math.floor(islandGui.AbsoluteSize.Y * 0.5) - TOP
+				h = math.clamp(content + 48, 42, math.max(42, half))
+			end
+			if h == shownH then return end
+			shownH = h
+			play(panel, TI.med, {Size = UDim2.fromOffset(P.W, h)})
+		end
+
+		openQuick = function()
+			if quickOpen or not quickDef or visible then return end -- con la UI abierta el panel no se abre
+			while #queue > 0 do table.remove(queue) end
+			if current then
+				current.closed = true
+				current = nil
+				collapse()
+			end
+			quickOpen, P.folded, shownH = true, false, nil
+			fold.Text = "^"
+			paint()
+			panel.Size = UDim2.fromOffset(P.W, 0)
+			panel.Visible = true
+			play(island, TI.med, {Size = UDim2.fromOffset(P.W, 34)})
+			resize()
+		end
+
+		function win:CloseIslandQuick()
+			if not quickOpen then return end
+			quickOpen, shownH = false, nil
+			play(panel, TI.med, {Size = UDim2.fromOffset(P.W, 0)})
+			task.delay(cfg.Animations and 0.25 or 0, function()
+				if not quickOpen then panel.Visible = false end
+			end)
+			if not current then collapse() end
+		end
+
+		fold.MouseButton1Click:Connect(function()
+			P.folded = not P.folded
+			fold.Text = P.folded and "v" or "^"
+			resize()
+		end)
+		close.MouseButton1Click:Connect(function() win:CloseIslandQuick() end)
+
+		-- def = {Title = fn, Status = fn -> texto, activo, Lines = {{etiqueta, fn}}, Toggles = {{Label, Get, Set}},
+		--        Columns = {{Title, Rows = {{etiqueta, fn}}}}, Presets, Labels, Current, OnPreset, OnPresetSave}
+		-- nil = sin panel (tocar la isla abre / cierra la ventana)
+		function win:SetIslandQuick(def)
+			win:CloseIslandQuick()
+			quickDef = def
+			P.live = def ~= nil and def.Status ~= nil
+			if def then build() end
+			P.time.Visible = P.live
+			if P.live then
+				if icon then icon.Visible = false end -- la isla viva usa el punto de estado
+				dot.Visible = true
+				idleLabel.Size = UDim2.new(1, -(textX + 70), 1, 0)
+			end
+		end
+		function win:RefreshIslandQuick()
+			if quickOpen then paint() end
+		end
+
+		-- refresco: estado y tiempo en la isla; nombre y datos en el panel abierto
+		task.spawn(function()
+			local last
+			while alive do
+				if P.live and island.Visible then
+					P.time.Text = clock(os.clock() - P.t0)
+					local str, on = quickDef.Status()
+					islandText, islandActive = str, on and true or false
+					if not current then
+						if str ~= last then
+							idleLabel.Text = str
+							last = str
+						end
+						dot.BackgroundColor3 = dotColor()
+						local s = compactSize()
+						if not quickOpen and math.abs(island.Size.X.Offset - s.X.Offset) > 1 then play(island, TI.fast, {Size = s}) end
+					else
+						last = nil
+					end
+					if quickOpen then
+						paint()
+						resize()
 					end
 				end
-				b.MouseButton1Up:Connect(function() release(true) end)
-				b.MouseLeave:Connect(function() release(false) end)
-			end
-			y += seg.h + 16
-		end
-
-		-- lista agrupada con interruptores (como Ajustes de iOS)
-		if d.Toggles and #d.Toggles > 0 then
-			sectionLabel(d.TogglesTitle or "Quick toggles")
-			local n = #d.Toggles
-			local group = create("Frame", {
-				Position = UDim2.fromOffset(16, y), Size = UDim2.fromOffset(Q_W - 32, n * ROW_H), BackgroundColor3 = qGroup(),
-				BorderSizePixel = 0, ZIndex = 56, ClipsDescendants = true,
-			}, quick)
-			round(group, 14)
-			for i, td in ipairs(d.Toggles) do
-				local row = create("TextButton", {
-					AutoButtonColor = false, Text = "", BackgroundColor3 = T("fg"), BackgroundTransparency = 1, BorderSizePixel = 0,
-					Position = UDim2.fromOffset(0, (i - 1) * ROW_H), Size = UDim2.new(1, 0, 0, ROW_H), ZIndex = 57,
-				}, group)
-				create("TextLabel", {
-					BackgroundTransparency = 1, Text = td.Label, Font = FONT, TextSize = 13, TextColor3 = T("fg"),
-					TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -78, 1, 0), ZIndex = 58,
-				}, row)
-				local swTrack = create("Frame", {
-					AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(40, 24),
-					BackgroundColor3 = qOff(), BorderSizePixel = 0, ZIndex = 58,
-				}, row)
-				round(swTrack, 12)
-				local knob = create("Frame", {
-					Position = UDim2.fromOffset(2, 2), Size = UDim2.fromOffset(20, 20), BackgroundColor3 = Color3.new(1, 1, 1),
-					BorderSizePixel = 0, ZIndex = 59,
-				}, swTrack)
-				round(knob, 10)
-				if i < n then
-					create("Frame", {
-						Position = UDim2.fromOffset(14, i * ROW_H - 1), Size = UDim2.new(1, -14, 0, 1),
-						BackgroundColor3 = qSep(), BorderSizePixel = 0, ZIndex = 57,
-					}, group)
-				end
-				toggleRows[#toggleRows + 1] = {def = td, track = swTrack, knob = knob}
-				row.MouseButton1Down:Connect(function() quickTouch = os.clock() play(row, TI.fast, {BackgroundTransparency = 0.94}) end)
-				row.MouseButton1Up:Connect(function() play(row, TI.med, {BackgroundTransparency = 1}) end)
-				row.MouseLeave:Connect(function() play(row, TI.med, {BackgroundTransparency = 1}) end)
-				row.MouseButton1Click:Connect(function()
-					quickTouch = os.clock()
-					td.Set(not td.Get())
-					refreshQuick()
-				end)
-			end
-			y += n * ROW_H + 16
-		end
-
-		return y -- alto total de la isla abierta (y ya incluye el margen de abajo)
-	end
-
-	quickHide = function()
-		quick.Visible = false
-		quick.GroupTransparency = 1
-		quickBg.BackgroundTransparency = 1
-		idleLabel.TextColor3 = T("fg")
-		islandBtn.Size = UDim2.fromScale(1, 1)
-	end
-
-	local function openQuick()
-		if quickOpen or not quickDef or visible then return end -- con la UI abierta el control rapido no se abre
-		while #queue > 0 do table.remove(queue) end
-		if current then -- hay un aviso en la isla: se descarta y se abre el control
-			current.closed = true
-			current = nil
-			collapse()
-		end
-		quickOpen = true
-		quickTouch = os.clock()
-		local h = buildQuick()
-		refreshQuick()
-		islandBtn.Size = UDim2.new(1, 0, 0, 34) -- solo la cabecera cierra; el resto son los botones del panel
-		quick.Visible = true
-		quick.GroupTransparency = 1
-		quickScale.Scale = 0.92
-		play(island, TI.spring, {Size = UDim2.fromOffset(Q_W, h)})
-		play(quickBg, TI.med, {BackgroundTransparency = 0}) -- fondo = tema de la UI
-		play(idleLabel, TI.med, {TextColor3 = T("fg")})     -- la cabecera se lee sobre el fondo del tema
-		setRadius(30, TI.spring)
-		task.delay(0.07, function()
-			if not quickOpen then return end
-			play(quick, TI.med, {GroupTransparency = 0})
-			play(quickScale, TI.spring, {Scale = 1})
-		end)
-		-- timeout: se cierra solo sin toques; la barra de abajo muestra el tiempo que queda
-		quickSession += 1
-		local mine, limit = quickSession, quickDef.Timeout or 5
-		local timer = create("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(Q_W / 2, h - 9), Size = UDim2.fromOffset(Q_W - 80, 3),
-			BackgroundColor3 = T("accent"), BorderSizePixel = 0, ZIndex = 57,
-		}, quick)
-		round(timer, 2)
-		task.spawn(function()
-			while alive and quickOpen and mine == quickSession do
-				local left = 1 - (os.clock() - quickTouch) / limit
-				if left <= 0 then
-					win:CloseIslandQuick()
-					break
-				end
-				timer.Size = UDim2.fromOffset((Q_W - 80) * left, 3)
-				task.wait(0.05)
+				task.wait(0.25)
 			end
 		end)
-	end
-
-	function win:CloseIslandQuick()
-		if not quickOpen then return end
-		quickOpen = false
-		play(quick, TI.fast, {GroupTransparency = 1})
-		play(quickScale, TI.fast, {Scale = 0.94})
-		play(quickBg, TI.med, {BackgroundTransparency = 1})
-		play(idleLabel, TI.med, {TextColor3 = T("fg")})
-		islandBtn.Size = UDim2.fromScale(1, 1)
-		task.delay(cfg.Animations and 0.16 or 0, function()
-			if not quickOpen then quick.Visible = false end
-		end)
-		if not current then
-			play(island, TI.med, {Size = compactSize()})
-			setRadius(17, TI.med)
-		end
-	end
-
-	-- def = {PresetsTitle, Presets = {"A", "B"}, Current = fn -> name, OnPreset(name), OnPresetSave(name),
-	--        TogglesTitle, Toggles = {{Label, Get = fn, Set = fn(v)}}}; nil = sin panel (toque = abrir/cerrar la ventana)
-	function win:SetIslandQuick(def)
-		quickDef = def
-		if not def then win:CloseIslandQuick() end
-	end
-	function win:RefreshIslandQuick()
-		if quickOpen then refreshQuick() end
 	end
 
 	-- pulso del glow: win:SetIslandPulse(true) mientras haya actividad, false al terminar
@@ -2100,7 +2121,12 @@ function UI:CreateWindow(opts)
 	end))
 	track(RunService.RenderStepped:Connect(function(dt)
 		stepSprings(dt)
-		if cfg.Island and cfg.Animations then islandShine.Rotation = (islandShine.Rotation + dt * 40) % 360 end
+		if cfg.Island and cfg.Animations then
+			local turn = dt * (pulsing and 150 or 60)
+			islandShine.Rotation = (islandShine.Rotation + turn) % 360
+			P.shine.Rotation = islandShine.Rotation
+			for _, g in ipairs(GLOW) do g.grad.Rotation = (g.grad.Rotation + turn) % 360 end
+		end
 		-- el aura sigue a la fila bajo el dedo / raton (tambien al hacer scroll)
 		local page = visible and currentPage
 		if page then

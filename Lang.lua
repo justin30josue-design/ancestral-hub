@@ -334,6 +334,23 @@ M.ES = {
     ["Arrive Sharpness"] = "Firmeza al llegar",
     ["A <b>LinearVelocity</b> on X, Y and Z: it never lets go of your height. Uses <b>Pull Speed</b> and <b>Max Force</b>."] = "Un <b>LinearVelocity</b> en X, Y y Z: nunca suelta tu altura. Usa <b>Pull Speed</b> y <b>Max Force</b>.",
     ["Pull Force only. Higher = stays fast longer and brakes harder. Lower = softer arrival, may need more Pull Duration."] = "Solo Pull Force. Más alto = sigue rápido más tiempo y frena más seco. Más bajo = llegada más suave, puede necesitar más Pull Duration.",
+    ["Pull: Off"] = "Pull: Apagado",
+    ["Pull: Waiting"] = "Pull: Esperando",
+    ["Pull: Active"] = "Pull: Activo",
+    ["No enemy"] = "Sin enemigo",
+    ["Status"] = "Estado",
+    ["Idle"] = "Inactivo",
+    ["Pulling"] = "Jalando",
+    ["TARGET"] = "OBJETIVO",
+    ["Distance"] = "Distancia",
+    ["Health"] = "Vida",
+    ["In Range"] = "En rango",
+    ["Yes"] = "Sí",
+    ["No"] = "No",
+    ["Speed"] = "Velocidad",
+    ["Range"] = "Rango",
+    ["Duration"] = "Duración",
+    ["Impulse"] = "Impulso",
 }
 
 -- textos con numeros o variables: [patron, reemplazo]

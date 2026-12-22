@@ -4428,7 +4428,44 @@ do
     end
 
     if win.SetIslandQuick then -- EgoUI antigua (sin control rapido): la isla sigue abriendo el panel como antes
+        local function enemy() return Move.island end -- lo actualiza Title en cada repintado
+        local function part(name) local m = enemy() return m and m:FindFirstChild(name) end
+        local function distance()
+            local root, hrp = getRoot(), part("HumanoidRootPart")
+            return root and hrp and (root.Position - hrp.Position).Magnitude or nil
+        end
         win:SetIslandQuick({
+            Title = function() -- el enemigo mas cercano (jugador o NPC), aunque este fuera de rango
+                local m = findClosest(1e6)
+                Move.island = m
+                if not m then return "No enemy" end
+                local plr = Players:GetPlayerFromCharacter(m)
+                return plr and plr.DisplayName or m.Name
+            end,
+            Status = function()
+                if not S.enabled then return "Pull: Off", false end
+                return Move.pulling and "Pull: Active" or "Pull: Waiting", true
+            end,
+            Lines = {
+                {"Status", function() return Move.pulling and "Pulling" or "Idle" end},
+                {"Mode", function() return S.mode end},
+            },
+            Columns = {
+                {Title = "TARGET", Rows = {
+                    {"Distance", function() local d = distance() return d and string.format("%.1f", d) or "-" end},
+                    {"Health", function()
+                        local m = enemy()
+                        local hum = m and m:FindFirstChildOfClass("Humanoid")
+                        return hum and string.format("%d", math.floor(hum.Health + 0.5)) or "-"
+                    end},
+                    {"In Range", function() local d = distance() return d and (d <= S.range and "Yes" or "No") or "-" end},
+                }},
+                {Title = "PULL", Rows = {
+                    {"Speed", function() return tostring(string.find(S.mode, "^Strength") and S.pullStrength or S.pullSpeed) end},
+                    {"Range", function() return tostring(S.range) end},
+                    {"Duration", function() return string.format("%.2fs", S.pullDuration) end},
+                }},
+            },
             Presets = PRESET_NAMES,
             Labels = PRESET_LABELS,
             Current = function() return S.preset end,
@@ -4436,14 +4473,19 @@ do
             OnPresetSave = savePreset,
             Toggles = {
                 quickToggle("Pull", "enabled", function(v) if not v then stopCheck() stopPull(false) end end),
-                quickToggle("Vertical Impulse", "vImpulse"),
-                quickToggle("Sync", "sync"),
+                quickToggle("Auto Block", "autoBlock", function() AutoBlock.sync() end),
                 quickToggle("Auto Dash", "autoDash", function() AutoDash.sync() end),
+                quickToggle("Impulse", "vImpulse"),
+                quickToggle("Sync", "sync"),
+                quickToggle("Land On Top", "landOnTop"),
             },
         })
     end
     if win.SetIslandPulse then
-        Move.pulse = function(on) win:SetIslandPulse(on) end
+        Move.pulse = function(on)
+            Move.pulling = on
+            win:SetIslandPulse(on)
+        end
     end
 end
 
