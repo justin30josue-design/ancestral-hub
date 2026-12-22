@@ -1547,7 +1547,7 @@ function UI:CreateWindow(opts)
 	P.time.TextXAlignment = Enum.TextXAlignment.Right
 	local function compactSize()
 		local w = textX + 22 + textW(tr(islandText), 12, FONT_BOLD)
-		if P.live then w = textX + textW(tr(islandText), 12, FONT_BOLD) + textW(P.time.Text, 12, FONT_BOLD) + 34 end
+		if P.live then return UDim2.fromOffset(P.W, 34) end -- la isla viva siempre va alargada
 		return UDim2.fromOffset(math.max(96, w), 34)
 	end
 	island.Size = compactSize()
@@ -1564,6 +1564,7 @@ function UI:CreateWindow(opts)
 		P.time.Visible = false
 		local hasDesc = it.msg ~= nil and it.msg ~= ""
 		local w = math.clamp(math.max(textW(tr(it.title), 13, FONT_BOLD), textW(tr(it.msg or ""), 12, FONT)) + 62, 220, 380)
+		if P.live then w = math.max(w, P.W) end
 		local mh = hasDesc and math.max(14, msgHeight(tr(it.msg), 12, w - 50)) or 0
 		local h = (hasDesc and 48 + mh or 42) + (it.progress and 12 or 0)
 		isDesc.Size = UDim2.new(1, -46, 0, mh + 4)
@@ -1841,6 +1842,7 @@ function UI:CreateWindow(opts)
 				if icon then icon.Visible = false end -- la isla viva usa el punto de estado
 				dot.Visible = true
 				idleLabel.Size = UDim2.new(1, -(textX + 70), 1, 0)
+				if not current then island.Size = compactSize() end
 			end
 		end
 		function win:RefreshIslandQuick()
