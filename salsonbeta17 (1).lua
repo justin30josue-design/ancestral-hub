@@ -271,6 +271,11 @@ local S = {
     -- Velocidad base = Pull Strength. strDistIntensity (0-100 %) = cuanto cambia la velocidad con la distancia (0 = constante como V1).
     -- strMinSpeed / strMaxSpeed = limites de velocidad (studs/s) para que no sea ni demasiado lento ni demasiado rapido.
     strDistIntensity = 60, strMinSpeed = 8, strMaxSpeed = 120,
+    -- strSpeedMode: "Intensity" = la ley de arriba | "Near / Far" = tu eliges la velocidad lejos (al salir) y cerca (al llegar) para V2 y V3
+    -- (no usa Pull Strength, Distance Intensity ni Min / Max Speed). strV2Vel / strV3Vel = como se aplica la velocidad en cada uno.
+    strSpeedMode = "Intensity",
+    strV2Vel = "AssemblyLinearVelocity", strV3Vel = "AssemblyLinearVelocity",
+    strV2Far = 55, strV2Near = 15, strV3Far = 15, strV3Near = 55,
     -- Auto Block (de "The Very Convenient Open Source Auto Block"): bloquea solo (tecla F) segun las animaciones del enemigo
     autoBlock = false, abM1 = true, abDash = true, abPunches = true, abWhirlwind = true, abCloth = true,
     abFacing = true, abAutoM1 = false, abRotate = false, abRotateMethod = "BodyGyro", abNetFlags = true,
@@ -320,7 +325,7 @@ local PERSIST = {
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "smoothZero", "smoothZeroAmount", "fixedGoal", "strDistIntensity", "strMinSpeed", "strMaxSpeed",
+    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "smoothZero", "smoothZeroAmount", "fixedGoal", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strSpeedMode", "strV2Vel", "strV3Vel", "strV2Far", "strV2Near", "strV3Far", "strV3Near",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
@@ -436,6 +441,9 @@ do
     -- Mode: "Teleport" se elimino y "Magnetic" (sin version) era el LinearVelocity de ahora = V2
     -- Rebuild de pulls: solo existen Magnetic V1 / V2 y Strength V1 / V2 / V3 (los viejos Pull V3-V7 pasan a Magnetic V2); la deteccion es Facing o Raycast (Trajectory / Sweep pasan a Facing)
     if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Strength V1" or S.mode == "Strength V2" or S.mode == "Strength V3") then S.mode = "Magnetic V2" end
+    if S.strSpeedMode ~= "Near / Far" then S.strSpeedMode = "Intensity" end
+    if S.strV2Vel ~= "LinearVelocity" then S.strV2Vel = "AssemblyLinearVelocity" end
+    if S.strV3Vel ~= "LinearVelocity" then S.strV3Vel = "AssemblyLinearVelocity" end
     if S.detectMode ~= "Facing" and S.detectMode ~= "Raycast" then S.detectMode = "Facing" end
     S.pullStrength = math.clamp(math.floor((tonumber(S.pullStrength) or 35) + 0.5), 15, 100)
     S.raycastInterval = math.max(math.floor((tonumber(S.raycastInterval) or 2) + 0.5), 1)
@@ -2284,7 +2292,9 @@ local function startPull(part)
     -- (stepped decay), el snap, Inertia, Zero Velocity... son los mismos en los tres.
     local useStrength = string.find(S.mode or "", "^Strength") ~= nil -- Strength V1 / V2 / V3
     local distLaw = (S.mode == "Strength V2" and 2) or (S.mode == "Strength V3" and 3) or nil -- ley de velocidad segun la distancia (V2 / V3)
-    local useDirect = (S.mode == "Magnetic V1") or useStrength -- escriben AssemblyLinearVelocity; V2 usa el LinearVelocity
+    -- Strength V2 / V3 pueden usar el constraint LinearVelocity en vez de escribir AssemblyLinearVelocity (strV2Vel / strV3Vel)
+    local useConstraint = (S.mode == "Strength V2" and S.strV2Vel == "LinearVelocity") or (S.mode == "Strength V3" and S.strV3Vel == "LinearVelocity")
+    local useDirect = (S.mode == "Magnetic V1") or (useStrength and not useConstraint) -- true = AssemblyLinearVelocity, false = LinearVelocity
     local fixedMode = useStrength and S.fixedGoal and true or false -- Fixed Goal: la meta se fija en el primer frame
     local fixedAim = nil
     local lv = setupLinearMotion(root, useDirect)
@@ -2305,9 +2315,18 @@ local function startPull(part)
     local maxS = math.clamp(tonumber(S.strMaxSpeed) or 120, 5, 400)
     if minS > maxS then minS = maxS end
     local startDistRef = nil -- distancia al empezar (referencia de la ley)
+    local nearFar = distLaw ~= nil and S.strSpeedMode == "Near / Far"
+    local nearS, farS = 0, 0
+    if nearFar then
+        nearS = math.clamp(tonumber((distLaw == 2) and S.strV2Near or S.strV3Near) or 35, 5, 250)
+        farS = math.clamp(tonumber((distLaw == 2) and S.strV2Far or S.strV3Far) or 35, 5, 250)
+        maxSpeed = math.max(nearS, farS) -- referencia para Flow / Natural Pull / Inertia
+    end
+    local speedsUp = (nearFar and nearS > farS) or (not nearFar and distLaw == 3) -- acelera al acercarse
     local function lawSpeed(d)
         local x = 1
         if d and startDistRef then x = math.clamp(d / math.max(startDistRef, 2), 0, 1) end
+        if nearFar then return nearS + (farS - nearS) * x end
         local f = (distLaw == 2) and ((1 - dI) + 2 * dI * x) or ((1 + dI) - 2 * dI * x)
         return math.clamp(baseSpeed * f, minS, maxS)
     end
@@ -2777,7 +2796,7 @@ local function startPull(part)
         --   1) ACELERACION LIMITADA: la velocidad aplicada solo puede cambiar accel*dt por frame (accel = velocidad base / rampT).
         --   2) LLEGADA: la velocidad nunca supera sqrt(2 * accel * distancia): frena de forma continua y llega casi a 0 pegado al objetivo.
         --   rampT va de 0.03 s (0%) a min(0.30 s, 60% de Pull Duration) (100%).
-        if S.natural and distLaw ~= 3 then -- en V3 el limite de llegada de Natural Pull frenaria justo cuando debe acelerar
+        if S.natural and not speedsUp then -- si acelera al acercarse, el limite de llegada de Natural Pull lo frenaria
             local amt = math.clamp((S.naturalAmount or 40) / 100, 0, 1)
             local rampMax = math.min(0.30, math.max(duration * 0.6, 0.06))
             local rampT = 0.03 + (rampMax - 0.03) * amt
@@ -3708,7 +3727,7 @@ tabMain:Build({
     {Type = "Section", Title = "Magnetic V2"},
     {Type = "Info", Height = 58, Text = "A <b>LinearVelocity</b> constraint (firmer than V1), at <b>Pull Speed</b>. Direction by IK."},
     desc(pick("Max Force", "maxForceType", {"Smooth", "Default", "Aggressive", "Extreme", "Infinite", "Dash"}),
-        "Force limit of the pull constraint on X, Y and Z (Magnetic V2 only). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."),
+        "Force limit of the pull constraint on X, Y and Z (LinearVelocity: Magnetic V2, and Strength V2 / V3 if set to it). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."),
     desc(sld("Max Force Multiplier", "maxForceMult", 0.5, 10, 0.5, function(v) return string.format("x%g", v) end), "Multiplies the Max Force type. Default x2 = 2e6. Infinite ignores it."),
 
     {Type = "Section", Title = "Strength V1"},
@@ -3719,10 +3738,28 @@ tabMain:Build({
     desc(tog("Smooth End", "smoothEnd"), "Strength modes only. Removes the shake at the end of the pull: the speed eases to zero over the last part of Pull Duration and softens within 1 stud of the target. Off = raw ending."),
 
     {Type = "Section", Title = "Strength V2 / V3"},
+    desc(pick("Speed Mode", "strSpeedMode", {"Intensity", "Near / Far"}),
+        "Intensity = Pull Strength scaled by Distance Intensity, between Min and Max Speed. Near / Far = you set the far and near speed of V2 and V3 yourself."),
     {Type = "Info", Height = 104, Text = "<b>Strength V2</b>: starts fast when the target is far and slows down as it gets close. <b>Strength V3</b>: starts slow and speeds up as it gets close. Speed intensity = <b>Pull Strength</b>; how much the distance matters = <b>Distance Intensity</b>. Both replace Deceleration / Smooth, and V3 skips Natural Pull's arrival limit."},
     desc(sld("Distance Intensity", "strDistIntensity", 0, 100, 5, pct), "How much the distance changes the speed. 0% = constant (like Strength V1). 100% = from the slowest limit to double the Pull Strength. V2: faster when far. V3: faster when close."),
     desc(sld("Min Speed", "strMinSpeed", 1, 60, 1, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end), "Slowest the pull can go, so it never crawls."),
     desc(sld("Max Speed", "strMaxSpeed", 20, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end), "Fastest the pull can go, so it never gets too violent. V3 needs enough Pull Duration or Pull Strength to arrive."),
+
+    {Type = "Section", Title = "Strength V2"},
+    desc(pick("V2 Velocity", "strV2Vel", {"AssemblyLinearVelocity", "LinearVelocity"}),
+        "How Strength V2 applies its speed. AssemblyLinearVelocity = written every frame, Y stays free. LinearVelocity = constraint (firmer), uses Max Force and holds your height."),
+    desc(sld("V2 Far Speed", "strV2Far", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
+        "Speed when the pull starts, far from the target. Only with Speed Mode = Near / Far."),
+    desc(sld("V2 Near Speed", "strV2Near", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
+        "Speed as you reach the target. Only with Speed Mode = Near / Far."),
+
+    {Type = "Section", Title = "Strength V3"},
+    desc(pick("V3 Velocity", "strV3Vel", {"AssemblyLinearVelocity", "LinearVelocity"}),
+        "How Strength V3 applies its speed. AssemblyLinearVelocity = written every frame, Y stays free. LinearVelocity = constraint (firmer), uses Max Force and holds your height."),
+    desc(sld("V3 Far Speed", "strV3Far", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
+        "Speed when the pull starts, far from the target. Only with Speed Mode = Near / Far."),
+    desc(sld("V3 Near Speed", "strV3Near", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
+        "Speed as you reach the target. Only with Speed Mode = Near / Far."),
 
     {Type = "Section", Title = "Braking"},
     desc(tog("Braking", "brake", function(v) notify("Braking", v and "Stepped decay ON" or "Stepped decay OFF") end),
@@ -4310,6 +4347,7 @@ do
         "deceleration", "smooth", "smoothAmount", "flow", "natural", "naturalAmount", "magnetBlend", "magnetSmooth",
         "inertia", "inertiaAmount", "inertiaTime", "maxForceType", "maxForceMult", "instantStop",
         "detectMode", "raycastInterval",
+        "strSpeedMode", "strV2Vel", "strV3Vel", "strV2Far", "strV2Near", "strV3Far", "strV3Near",
     }
     -- de fabrica; si guardas uno (mantener pulsado el chip) se usa tu version
     local FACTORY = {
