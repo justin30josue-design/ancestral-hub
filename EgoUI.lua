@@ -1540,11 +1540,11 @@ function UI:CreateWindow(opts)
 	local islandBtn = create("TextButton", {BackgroundTransparency = 1, Text = "", Size = UDim2.fromScale(1, 1), ZIndex = 60}, island)
 
 	local function tr(str) return win.Translate and win.Translate(str) or str end
-	local P = {t0 = os.clock(), W = 300} -- isla viva (estado + tiempo) y panel del enemigo
-	P.time = islandLabel(12, true, T("accent"), 51)
-	bind(P.time, "TextColor3", "accent")
-	P.time.Position, P.time.Size, P.time.Visible = UDim2.new(1, -74, 0, 0), UDim2.fromOffset(60, 34), false
-	P.time.TextXAlignment = Enum.TextXAlignment.Right
+	local P = {W = 300} -- isla viva (estado + enemigo) y panel del enemigo
+	P.foe = islandLabel(12, true, T("accent"), 51)
+	bind(P.foe, "TextColor3", "accent")
+	P.foe.Position, P.foe.Size, P.foe.Visible = UDim2.new(1, -154, 0, 0), UDim2.fromOffset(140, 34), false
+	P.foe.TextXAlignment = Enum.TextXAlignment.Right
 	local function compactSize()
 		local w = textX + 22 + textW(tr(islandText), 12, FONT_BOLD)
 		if P.live then return UDim2.fromOffset(P.W, 34) end -- la isla viva siempre va alargada
@@ -1561,7 +1561,7 @@ function UI:CreateWindow(opts)
 			play(dot, TI.fast, {BackgroundColor3 = dotColor()})
 			return
 		end
-		P.time.Visible = false
+		P.foe.Visible = false
 		local hasDesc = it.msg ~= nil and it.msg ~= ""
 		local w = math.clamp(math.max(textW(tr(it.title), 13, FONT_BOLD), textW(tr(it.msg or ""), 12, FONT)) + 62, 220, 380)
 		if P.live then w = math.max(w, P.W) end
@@ -1587,7 +1587,7 @@ function UI:CreateWindow(opts)
 		isTitle.Visible, isDesc.Visible, barTrack.Visible = false, false, false
 		idleLabel.Text, idleLabel.Visible = islandText, true
 		if icon and not P.live then icon.Visible, dot.Visible = true, false else dot.Visible = true end
-		P.time.Visible = P.live == true
+		P.foe.Visible = P.live == true
 		dot.Position = UDim2.new(0, 14, 0.5, -4)
 		play(dot, TI.fast, {BackgroundColor3 = dotColor()})
 		play(island, TI.med, {Size = quickOpen and UDim2.fromOffset(P.W, 34) or compactSize()})
@@ -1627,7 +1627,7 @@ function UI:CreateWindow(opts)
 		end
 	end
 	-- ---------------------------------------------------------------
-	-- isla viva (estado + tiempo) y panel del enemigo mas cercano, debajo de la isla.
+	-- isla viva (estado + enemigo) y panel del enemigo mas cercano, debajo de la isla.
 	-- El panel nunca baja de la mitad de la pantalla: si no cabe, su contenido se desliza.
 	-- ---------------------------------------------------------------
 	local quickDef, openQuick
@@ -1636,12 +1636,6 @@ function UI:CreateWindow(opts)
 		local body, title, fold, painters
 		local content, shownH = 0, nil
 		local function soft() return T("bg"):Lerp(T("fg"), 0.09) end
-		local function clock(s)
-			s = math.floor(s)
-			if s >= 3600 then return string.format("%dh %dm", s // 3600, s % 3600 // 60) end
-			if s >= 60 then return string.format("%dm %ds", s // 60, s % 60) end
-			return s .. "s"
-		end
 
 		local panel = create("Frame", {
 			Name = "IslandPanel", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, TOP), Size = UDim2.fromOffset(P.W, 0),
@@ -1837,11 +1831,11 @@ function UI:CreateWindow(opts)
 			quickDef = def
 			P.live = def ~= nil and def.Status ~= nil
 			if def then build() end
-			P.time.Visible = P.live
+			P.foe.Visible = P.live
 			if P.live then
 				if icon then icon.Visible = false end -- la isla viva usa el punto de estado
 				dot.Visible = true
-				idleLabel.Size = UDim2.new(1, -(textX + 70), 1, 0)
+				idleLabel.Size = UDim2.new(1, -(textX + 156), 1, 0)
 				if not current then island.Size = compactSize() end
 			end
 		end
@@ -1849,12 +1843,12 @@ function UI:CreateWindow(opts)
 			if quickOpen then paint() end
 		end
 
-		-- refresco: estado y tiempo en la isla; nombre y datos en el panel abierto
+		-- refresco: estado y enemigo en la isla; nombre y datos en el panel abierto
 		task.spawn(function()
 			local last
 			while alive do
 				if P.live and island.Visible then
-					P.time.Text = clock(os.clock() - P.t0)
+					P.foe.Text = quickDef.Title and quickDef.Title() or "" -- el enemigo mas cercano
 					local str, on = quickDef.Status()
 					islandText, islandActive = str, on and true or false
 					if not current then
