@@ -274,6 +274,8 @@ local S = {
     -- strSpeedMode: "Intensity" = la ley de arriba | "Near / Far" = tu eliges la velocidad lejos (al salir) y cerca (al llegar) para V2 y V3
     -- (no usa Pull Strength, Distance Intensity ni Min / Max Speed). strV2Vel / strV3Vel = como se aplica la velocidad en cada uno.
     strSpeedMode = "Intensity",
+    -- Pull Force: LinearVelocity en X, Y y Z (nunca suelta la Y). Usa Pull Speed y Max Force. pfGain = lo seco que frena al llegar.
+    pfGain = 15,
     strV2Vel = "AssemblyLinearVelocity", strV3Vel = "AssemblyLinearVelocity",
     strV2Far = 55, strV2Near = 15, strV3Far = 15, strV3Near = 55,
     -- Auto Block (de "The Very Convenient Open Source Auto Block"): bloquea solo (tecla F) segun las animaciones del enemigo
@@ -325,7 +327,7 @@ local PERSIST = {
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "smoothZero", "smoothZeroAmount", "fixedGoal", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strSpeedMode", "strV2Vel", "strV3Vel", "strV2Far", "strV2Near", "strV3Far", "strV3Near",
+    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "smoothZero", "smoothZeroAmount", "fixedGoal", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strSpeedMode", "strV2Vel", "strV3Vel", "strV2Far", "strV2Near", "strV3Far", "strV3Near", "pfGain",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
@@ -440,7 +442,8 @@ do
     if not (S.hbxMaterial == "Plastic" or S.hbxMaterial == "Neon" or S.hbxMaterial == "ForceField") then S.hbxMaterial = "Plastic" end
     -- Mode: "Teleport" se elimino y "Magnetic" (sin version) era el LinearVelocity de ahora = V2
     -- Rebuild de pulls: solo existen Magnetic V1 / V2 y Strength V1 / V2 / V3 (los viejos Pull V3-V7 pasan a Magnetic V2); la deteccion es Facing o Raycast (Trajectory / Sweep pasan a Facing)
-    if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Strength V1" or S.mode == "Strength V2" or S.mode == "Strength V3") then S.mode = "Magnetic V2" end
+    if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Strength V1" or S.mode == "Strength V2" or S.mode == "Strength V3" or S.mode == "Pull Force") then S.mode = "Magnetic V2" end
+    S.pfGain = math.clamp(tonumber(S.pfGain) or 15, 5, 40)
     if S.strSpeedMode ~= "Near / Far" then S.strSpeedMode = "Intensity" end
     if S.strV2Vel ~= "LinearVelocity" then S.strV2Vel = "AssemblyLinearVelocity" end
     if S.strV3Vel ~= "LinearVelocity" then S.strV3Vel = "AssemblyLinearVelocity" end
@@ -792,7 +795,7 @@ local function setupLinearMotion(root, inert)
     pullCharAtt = att0
     pullLinearVel = lv
 
-    local useImpulse = S.vImpulse and true or false
+    local useImpulse = S.vImpulse and S.mode ~= "Pull Force" and true or false -- Pull Force: la Y la lleva solo el constraint
 
     -- Vertical Impulse: en cada paso de fisica del pull (PreSimulation) un ApplyImpulse hacia arriba hace tres cosas a la vez:
     --   1) frena la caida (la velocidad Y negativa vuelve a la que se mantiene)
@@ -2253,7 +2256,7 @@ local function startPull(part)
     -- La meta sube goalLift (Height Clearance + Land Height + altura automatica de Land On Top): la MISMA que usa la deteccion. Constante durante el pull.
     Move.pullVy = nil
     local clearanceOffset = Vector3.new(0, goalLift(targetModel, part), 0)
-    local vertTrack = S.landOnTop or (tonumber(S.landAdjust) or 0) ~= 0 -- hay que subir / bajar hasta la meta (si no, la altura no llega a cerrarse)
+    local vertTrack = S.mode == "Pull Force" or S.landOnTop or (tonumber(S.landAdjust) or 0) ~= 0 -- hay que subir / bajar hasta la meta (si no, la altura no llega a cerrarse)
 
     -- velocidad horizontal del objetivo (limitada para ignorar valores absurdos por lag)
     local function flatVelOf(p)
@@ -2295,6 +2298,8 @@ local function startPull(part)
     -- Strength V2 / V3 pueden usar el constraint LinearVelocity en vez de escribir AssemblyLinearVelocity (strV2Vel / strV3Vel)
     local useConstraint = (S.mode == "Strength V2" and S.strV2Vel == "LinearVelocity") or (S.mode == "Strength V3" and S.strV3Vel == "LinearVelocity")
     local useDirect = (S.mode == "Magnetic V1") or (useStrength and not useConstraint) -- true = AssemblyLinearVelocity, false = LinearVelocity
+    local useForce = S.mode == "Pull Force" -- LinearVelocity en los 3 ejes
+    local pfGain = math.clamp(tonumber(S.pfGain) or 15, 5, 40)
     local fixedMode = useStrength and S.fixedGoal and true or false -- Fixed Goal: la meta se fija en el primer frame
     local fixedAim = nil
     local lv = setupLinearMotion(root, useDirect)
@@ -2355,6 +2360,10 @@ local function startPull(part)
             local r0 = getRoot()
             local fy = (r0 and r0.AssemblyLinearVelocity.Y > lift + 1) and 0 or mf
             if Move.pullVy and Move.impConn then fy = 0 end -- Y con un solo escritor: el impulso
+            if useForce and r0 then -- nunca suelta la Y, y la fuerza siempre supera tu peso (3x) aunque Max Force sea bajo
+                lift = Move.pullVy or 0
+                fy = math.max(mf, r0.AssemblyMass * workspace.Gravity * 3)
+            end
             pullLinearVel.MaxAxesForce = Vector3.new(mf, fy, mf)
             pullLinearVel.VectorVelocity = Vector3.new(v.X, lift, v.Z)
         end
@@ -2724,7 +2733,8 @@ local function startPull(part)
         local dir, hDist = IK.solve(ik, r.Position, aim, (S.predictTarget and not fixedMode) and targetFlatVel(part) or nil, ikSpeed, safeDt, LEAD_MAX)
         if not startDist then startDist = hDist startDistRef = hDist end
         lastH = hDist
-        if hDist <= stopDist then
+        local yDone = not useForce or math.abs(aim.Y - r.Position.Y) <= 0.5 -- Pull Force: no termina hasta llegar tambien en altura
+        if hDist <= stopDist and yDone then
             if S.instantStop then instantEnd() else finish() end
             return
         end
@@ -2734,6 +2744,10 @@ local function startPull(part)
         -- Strength V2 / V3: la ley de la distancia sustituye a Deceleration / Smooth (si no, se anularian entre si)
         local speed = distLaw and (lawSpeed(hDist) * brk) or (sp0 * profile(hDist, startDist, smoothI, elapsed))
         if useStrength and S.smoothEnd then speed = speed * smoothEndScale(elapsed, hDist) end
+        if useForce then -- proporcional a lo que falta (tope Pull Speed), nunca mas lento que el objetivo
+            local tv = targetFlatVel(part).Magnitude
+            speed = math.min(baseSpeed, math.max(hDist * pfGain, tv)) * brk
+        end
 
         -- alcance del IK: nunca mas rapido que la distancia que queda en este frame
         local finalSpeed = math.min(speed, hDist / safeDt)
@@ -2742,7 +2756,7 @@ local function startPull(part)
         if S.instantStop then
             local real = nodePos(part) + clearanceOffset
             local realH = Vector3.new(real.X - r.Position.X, 0, real.Z - r.Position.Z).Magnitude
-            if realH <= INSTANT_DIST and finalSpeed <= INSTANT_SPEED then
+            if realH <= INSTANT_DIST and finalSpeed <= INSTANT_SPEED and yDone then
                 instantCount += 1
                 if instantCount >= 2 then
                     instantEnd()
@@ -2759,7 +2773,7 @@ local function startPull(part)
         -- se mueve; el arranque parte de la direccion que ya llevabas) y la velocidad sube en pocos milisegundos en vez de saltar.
         -- Cerca del objetivo (< 3 studs) vuelve a apuntar directo para llegar exacto. Solo limita la SUBIDA de velocidad: el frenado
         -- lo sigue mandando Deceleration / Smooth. El giro es slerp.
-        local fl = math.clamp((S.flow or 0) / 100, 0, 1)
+        local fl = useForce and 0 or math.clamp((S.flow or 0) / 100, 0, 1)
         if fl > 0 then
             if not flowDir then
                 local cur = r.AssemblyLinearVelocity
@@ -2785,7 +2799,7 @@ local function startPull(part)
 
         -- Magnet Blend (adaptado de A2): newVel = tuVelocidadActual:Lerp(vel, mezcla) en X/Z; Y intacta. Sin amortiguacion (Pull Damping eliminado).
         -- El valor de A2 era por frame (60 FPS): se escala con dt para que se sienta igual a cualquier FPS. Inertia no pasa por aqui.
-        if S.magnetBlend then
+        if S.magnetBlend and not useForce then
             local cur = r.AssemblyLinearVelocity
             local fr = math.clamp(fdt * 60, 0.25, 4)
             local mix = 1 - (1 - math.clamp((S.magnetSmooth or 60) / 100, 0, 1)) ^ fr
@@ -2796,7 +2810,7 @@ local function startPull(part)
         --   1) ACELERACION LIMITADA: la velocidad aplicada solo puede cambiar accel*dt por frame (accel = velocidad base / rampT).
         --   2) LLEGADA: la velocidad nunca supera sqrt(2 * accel * distancia): frena de forma continua y llega casi a 0 pegado al objetivo.
         --   rampT va de 0.03 s (0%) a min(0.30 s, 60% de Pull Duration) (100%).
-        if S.natural and not speedsUp then -- si acelera al acercarse, el limite de llegada de Natural Pull lo frenaria
+        if S.natural and not speedsUp and not useForce then -- si acelera al acercarse, el limite de llegada de Natural Pull lo frenaria
             local amt = math.clamp((S.naturalAmount or 40) / 100, 0, 1)
             local rampMax = math.min(0.30, math.max(duration * 0.6, 0.06))
             local rampT = 0.03 + (rampMax - 0.03) * amt
@@ -2826,7 +2840,7 @@ local function startPull(part)
         -- aunque Smooth End / el frenado casi te paren, y sin pasarte de la altura en este frame. Aritmetica pura.
         if vertTrack then
             local dy = aim.Y - r.Position.Y
-            local rate = math.max(lastSpeed / math.max(hDist, 0.05), 8)
+            local rate = useForce and pfGain or math.max(lastSpeed / math.max(hDist, 0.05), 8)
             local reach = math.abs(dy) / safeDt
             Move.pullVy = math.clamp(dy * rate, -math.min(reach, 120), math.min(reach, 120))
         end
@@ -3715,7 +3729,7 @@ tabMain:Build({
         notify("Prismatic Hub", v and "Pull module active" or "Pull module standby")
     end),
     tog("Dash Cancel", "dashCancel"),
-    desc(pick("Mode", "mode", {"Magnetic V1", "Magnetic V2", "Strength V1", "Strength V2", "Strength V3"}, function(v) notify("Mode", "Movement set to " .. v) end),
+    desc(pick("Mode", "mode", {"Magnetic V1", "Magnetic V2", "Strength V1", "Strength V2", "Strength V3", "Pull Force"}, function(v) notify("Mode", "Movement set to " .. v) end),
         "Magnetic V1 = AssemblyLinearVelocity each frame (direct), at Pull Speed. Magnetic V2 = a LinearVelocity constraint (firmer), at Pull Speed. Strength V1 = Ego Dash Hub style: its own speed, Pull Strength (15-100), with Smooth End. Strength V2 = fast when the target is far, slower as it gets close. Strength V3 = slow when far, faster as it gets close. All aim with IK."),
     {Type = "Info", Height = 92, Text = "<b>IK</b> solves, every frame and in closed form, the direction that lands you on the target's predicted position, turns it with slerp at a limited rate and never lets your speed go past the distance that is left. <b>Braking</b> (off by default) adds the dash's stepped decay: x0.95 every 1/60 s."},
 
@@ -3727,7 +3741,7 @@ tabMain:Build({
     {Type = "Section", Title = "Magnetic V2"},
     {Type = "Info", Height = 58, Text = "A <b>LinearVelocity</b> constraint (firmer than V1), at <b>Pull Speed</b>. Direction by IK."},
     desc(pick("Max Force", "maxForceType", {"Smooth", "Default", "Aggressive", "Extreme", "Infinite", "Dash"}),
-        "Force limit of the pull constraint on X, Y and Z (LinearVelocity: Magnetic V2, and Strength V2 / V3 if set to it). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."),
+        "Force limit of the pull constraint on X, Y and Z (LinearVelocity: Magnetic V2, Pull Force, and Strength V2 / V3 if set to it). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."),
     desc(sld("Max Force Multiplier", "maxForceMult", 0.5, 10, 0.5, function(v) return string.format("x%g", v) end), "Multiplies the Max Force type. Default x2 = 2e6. Infinite ignores it."),
 
     {Type = "Section", Title = "Strength V1"},
@@ -3760,6 +3774,11 @@ tabMain:Build({
         "Speed when the pull starts, far from the target. Only with Speed Mode = Near / Far."),
     desc(sld("V3 Near Speed", "strV3Near", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
         "Speed as you reach the target. Only with Speed Mode = Near / Far."),
+
+    {Type = "Section", Title = "Pull Force"},
+    {Type = "Info", Height = 76, Text = "A <b>LinearVelocity</b> on X, Y and Z: it never lets go of your height. Uses <b>Pull Speed</b> and <b>Max Force</b>."},
+    desc(sld("Arrive Sharpness", "pfGain", 5, 40, 1, function(v) return tostring(math.floor(v + 0.5)) end),
+        "Pull Force only. Higher = stays fast longer and brakes harder. Lower = softer arrival, may need more Pull Duration."),
 
     {Type = "Section", Title = "Braking"},
     desc(tog("Braking", "brake", function(v) notify("Braking", v and "Stepped decay ON" or "Stepped decay OFF") end),
@@ -4347,7 +4366,7 @@ do
         "deceleration", "smooth", "smoothAmount", "flow", "natural", "naturalAmount", "magnetBlend", "magnetSmooth",
         "inertia", "inertiaAmount", "inertiaTime", "maxForceType", "maxForceMult", "instantStop",
         "detectMode", "raycastInterval",
-        "strSpeedMode", "strV2Vel", "strV3Vel", "strV2Far", "strV2Near", "strV3Far", "strV3Near",
+        "strSpeedMode", "strV2Vel", "strV3Vel", "strV2Far", "strV2Near", "strV3Far", "strV3Near", "pfGain",
     }
     -- de fabrica; si guardas uno (mantener pulsado el chip) se usa tu version
     local FACTORY = {
