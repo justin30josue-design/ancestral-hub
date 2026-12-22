@@ -307,8 +307,8 @@ local S = {
     -- Visual Clones (Clones.lua): copia del enemigo en su posicion predicha; el real no se mueve
     cloneVisual = false, cloneRange = 80, cloneMax = 10, cloneTeamCheck = false, cloneSmooth = true, cloneSmoothDelay = 60,
     -- Apariencia (las gestiona EgoUI; Blur apagado por defecto para no tapar el juego)
-    Theme = "Mint", Transparency = 0.04, Blur = false, BlurAmount = 10, UIScale = 1, Corner = 25,
-    Animations = true, Sheen = true, lookVersion = 0, Notify = true, Island = true,
+    Theme = "Neverlose", Pattern = "None", Transparency = 0.02, Blur = false, BlurAmount = 10, UIScale = 1, Corner = 10,
+    Animations = true, Sheen = false, lookVersion = 0, Notify = true, Island = true,
     audio = "Cybernetic",
     guiKey = "H", masterKey = "E", pullKey = "E", cancelKey = "Q",
     targetAnimations = {
@@ -408,9 +408,9 @@ pcall(function()
     end
 end)
 
--- Look nuevo (Menu Magnet): se aplica una sola vez encima de los ajustes guardados; luego puedes cambiarlo en Appearance
-if S.lookVersion < 2 then
-    S.lookVersion, S.Theme, S.Transparency, S.Corner, S.Sheen = 2, "Mint", 0.04, 25, true
+-- Look nuevo (estilo Neverlose): se aplica una sola vez encima de los ajustes guardados; luego puedes cambiarlo en Appearance
+if S.lookVersion < 3 then
+    S.lookVersion, S.Theme, S.Pattern, S.Transparency, S.Corner, S.Sheen = 3, "Neverlose", "None", 0.02, 10, false
 end
 
 -- Multi-select: targetPart y zeroVelMode son sets {Opcion = true}. Se limpian opciones desconocidas y siempre queda al menos una.
@@ -3437,7 +3437,7 @@ do
         local function applyThemeIcon()
             local theme = S.Theme
             task.spawn(function()
-                local url = fetchIcon(theme)
+                local url = fetchIcon(theme == "Neverlose" and "Obsidian" or theme) -- Neverlose usa el icono azul
                 -- si mientras bajaba cambiaste otra vez de tema, no pisa la imagen del tema nuevo
                 if url and alive and openBtn.Parent and S.Theme == theme then openBtn.Image = url end
             end)

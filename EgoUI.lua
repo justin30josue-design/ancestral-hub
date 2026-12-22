@@ -1,6 +1,6 @@
 --[[
-    EgoUI  v1.8.0  |  API 1
-    UI library: liquid-glass window, tabs, rows, dynamic island, toasts.
+    EgoUI  v1.9.0  |  API 1
+    UI library: Neverlose-style window (flat dark, accent blue, boxed sections), tabs, rows, dynamic island, toasts.
     UI engine based on Ego's Dash Hub.
 
     QUICK START
@@ -73,7 +73,7 @@
     The sidebar scrolls, so any number of sections / tabs / sub-tabs fits. The title bar has: sidebar toggle, back / forward, search (current page).
 ]]
 
-local UI = {Version = "1.7.0", API = 1}
+local UI = {Version = "1.9.0", API = 1}
 
 local Players          = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -95,6 +95,8 @@ local FONT_BLACK = pickFont("BuilderSansExtraBold", Enum.Font.GothamBlack)
 local function assetImage(id) return "rbxassetid://" .. (tostring(id):gsub("%D", "")) end
 
 local THEMES = {
+	Neverlose = {bg = C(7, 10, 16), bg2 = C(7, 10, 16), fg = C(255, 255, 255), sub = C(140, 140, 155), off = C(32, 37, 50), accent = C(3, 169, 244), accent2 = C(3, 169, 244), onacc = C(255, 255, 255),
+		card = C(13, 17, 26), line = C(36, 41, 54), control = C(9, 12, 19)},
 	-- look "Menu Magnet": azul noche + menta
 	Mint     = {bg = C(25, 31, 43),   bg2 = C(12, 16, 23), fg = C(243, 247, 255), sub = C(164, 176, 195), off = C(52, 60, 76),   accent = C(176, 255, 226), accent2 = C(141, 173, 255), onacc = C(7, 21, 32)},
 	Obsidian = {bg = C(12, 14, 20),   fg = C(246, 248, 252), sub = C(148, 156, 172), off = C(70, 76, 90),   accent = C(110, 168, 255), onacc = C(255, 255, 255)},
@@ -108,11 +110,14 @@ local function normalize(p)
 	p.glass = p.glass or Color3.new(1, 1, 1)
 	p.bg2 = p.bg2 or p.bg:Lerp(Color3.new(0, 0, 0), 0.3)
 	p.accent2 = p.accent2 or p.accent:Lerp(p.bg, 0.18)
+	p.card = p.card or p.bg:Lerp(p.fg, 0.045) -- caja de cada seccion
+	p.line = p.line or p.bg:Lerp(p.fg, 0.14)  -- bordes y separadores
+	p.control = p.control or p.bg:Lerp(p.fg, 0.02)
 	return p
 end
 for _, p in pairs(THEMES) do normalize(p) end
 UI.Themes = THEMES
-UI.ThemeOrder = {"Mint", "Obsidian", "Aurora", "Amethyst", "Rose", "Frost", "Void"}
+UI.ThemeOrder = {"Neverlose", "Mint", "Obsidian", "Aurora", "Amethyst", "Rose", "Frost", "Void"}
 
 function UI:AddTheme(name, palette)
 	normalize(palette)
@@ -189,9 +194,9 @@ end
 
 -- keys the lib owns inside your Config table (missing ones are filled with these)
 local DEFAULTS = {
-	Theme = "Mint", Transparency = 0.04, Blur = true, BlurAmount = 10,
-	Pattern = "Dots", PatternStrength = 0.5,
-	UIScale = 1, Corner = 25, Animations = true, Sheen = true,
+	Theme = "Neverlose", Transparency = 0.02, Blur = true, BlurAmount = 10,
+	Pattern = "None", PatternStrength = 0.5,
+	UIScale = 1, Corner = 10, Animations = true, Sheen = false,
 	Notify = true, Island = true,
 }
 
@@ -213,7 +218,7 @@ function UI:CreateWindow(opts)
 	opts = opts or {}
 	local cfg = opts.Config or {}
 	for k, v in pairs(DEFAULTS) do if cfg[k] == nil then cfg[k] = v end end
-	if not THEMES[cfg.Theme] then cfg.Theme = "Mint" end
+	if not THEMES[cfg.Theme] then cfg.Theme = "Neverlose" end
 	if opts.Symbols then UI:SetSymbols(opts.Symbols) end
 
 	local name = opts.Name or "EgoUI"
@@ -462,10 +467,15 @@ function UI:CreateWindow(opts)
 	applyPattern()
 
 	local edge = create("UIStroke", {Thickness = 1.2, Color = Color3.new(1, 1, 1), ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, main)
-	bind(edge, "Color", function() return C(168, 180, 214):Lerp(T("accent"), 0.2) end)
+	bind(edge, "Color", "line")
 	local edgeGradient = create("UIGradient", {Rotation = 45, Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.35, 0.82),
 		NumberSequenceKeypoint.new(0.65, 0.82), NumberSequenceKeypoint.new(1, 0.45)})}, edge)
+	function win:ApplyGlass()
+		local on = cfg.Sheen and true or false
+		blobA.Visible, blobB.Visible, edgeGradient.Enabled = on, on, on
+	end
+	win:ApplyGlass()
 
 	local function sym(name) return name and SYMBOLS[name] or nil end
 	-- header (barra de titulo, al estilo Cascade): puntos | barra lateral | atras / adelante | titulo + subtitulo | busqueda | estado
@@ -696,7 +706,7 @@ function UI:CreateWindow(opts)
 
 	local function nodeColor(n)
 		if n.kind == "section" then return T("sub") end
-		if current == n then return T("onacc") end
+		if current == n then return T("fg") end
 		if n.kind == "tab" and current and current.parent == n then return T("fg") end
 		return n.hover and T("fg") or T("sub")
 	end
@@ -710,15 +720,14 @@ function UI:CreateWindow(opts)
 		end
 		local col = nodeColor(n)
 		set(n.label, {TextColor3 = col})
-		if n.icon then set(n.icon, {ImageColor3 = col}) end
+		if n.icon then set(n.icon, {ImageColor3 = T("accent")}) end
 		if n.chev then
 			local open = (n.kind == "section") and not n.collapsed or (n.kind ~= "section" and n.open)
 			set(n.chev, {[n.chev:IsA("ImageLabel") and "ImageColor3" or "TextColor3"] = col, Rotation = open and 90 or 0})
 		end
 		if n.pill then
-			n.grad.Enabled = selected
-			n.pill.BackgroundColor3 = selected and WHITE or T("fg")
-			set(n.pill, {BackgroundTransparency = selected and 0 or (n.hover and 0.93 or 1)})
+			n.pill.BackgroundColor3 = selected and T("accent") or T("fg")
+			set(n.pill, {BackgroundTransparency = selected and 0.84 or (n.hover and 0.95 or 1)})
 		end
 	end
 	local function paintAll(animate, force)
@@ -815,9 +824,7 @@ function UI:CreateWindow(opts)
 		n.btn = btn
 		if kind ~= "section" then
 			n.pill = create("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 2}, btn)
-			round(n.pill, 9)
-			n.grad = accentGradient(n.pill, 12)
-			n.grad.Enabled = false
+			round(n.pill, 5)
 		end
 		local x = (kind == "section") and 6 or (10 + ((kind == "sub") and 18 or 0))
 		local asset = (kind ~= "section") and sym(iconName) or nil
@@ -899,30 +906,40 @@ function UI:CreateWindow(opts)
 		end
 	end
 
+	-- cada seccion es una caja con su titulo encima; las filas van dentro, separadas por lineas
 	local function section(page, str)
 		order += 1
-		local holder = create("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = order}, page.scroll)
+		local holder = create("Frame", {BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = order}, page.scroll)
+		create("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, holder)
 		page.items[#page.items + 1] = {header = true, frame = holder}
-		for _, d in ipairs({{13, 0.84}, {7, 0}}) do
-			local dot = create("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 10, 1, -8), Size = UDim2.fromOffset(d[1], d[1]), BackgroundTransparency = d[2], BorderSizePixel = 0}, holder)
-			bind(dot, "BackgroundColor3", "accent")
-			create("UICorner", {CornerRadius = UDim.new(1, 0)}, dot)
+		if str then
+			local l = makeText(holder, string.upper(str), 11, "sub", true)
+			l.Size, l.LayoutOrder = UDim2.new(1, 0, 0, 20), 1
+			create("UIPadding", {PaddingLeft = UDim.new(0, 4)}, l)
 		end
-		local l = makeText(holder, string.upper(str or ""), 11, "accent", true)
-		l.Position, l.Size = UDim2.new(0, 23, 1, -16), UDim2.new(1, -24, 0, 16)
+		local box = create("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BorderSizePixel = 0, LayoutOrder = 2}, holder)
+		bind(box, "BackgroundColor3", "card")
+		roundR(box, 0.7)
+		stroke(box, 0, "line")
+		create("UIListLayout", {SortOrder = Enum.SortOrder.LayoutOrder}, box)
+		page.box, page.boxRows = box, 0
 	end
 
 	-- side = ancho que ocupa el control de la derecha (para que la descripcion no lo pise)
 	local function newRow(page, height, ttl, desc, side)
 		order += 1
-		local row = create("Frame", {Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 0.955, BorderSizePixel = 0, LayoutOrder = order}, page.scroll)
+		if not page.box then section(page, nil) end
+		local row = create("Frame", {Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = order}, page.box)
 		bind(row, "BackgroundColor3", "fg")
-		roundR(row, 0.6)
-		stroke(row, 0.9)
+		roundR(row, 0.5)
+		if page.boxRows > 0 then
+			bind(create("Frame", {Name = "Sep", Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 0, 1), BorderSizePixel = 0}, row), "BackgroundColor3", "line")
+		end
+		page.boxRows += 1
 		page.rows[#page.rows + 1] = create("UIScale", {Scale = 1}, row)
 		page.items[#page.items + 1] = {frame = row, key = (ttl or desc) and string.lower((ttl or "") .. " " .. (desc or "")) or ""}
-		row.MouseEnter:Connect(function() page.hover = row end)
-		row.MouseLeave:Connect(function() if page.hover == row then page.hover = nil end end)
+		row.MouseEnter:Connect(function() play(row, TI.fast, {BackgroundTransparency = 0.97}) end)
+		row.MouseLeave:Connect(function() play(row, TI.fast, {BackgroundTransparency = 1}) end)
 		if ttl then
 			local t = makeText(row, ttl, 14, "fg")
 			local top = desc or height > 50 -- rows with a control below the title: pin the title to the top
@@ -947,37 +964,38 @@ function UI:CreateWindow(opts)
 		local get, set = accessor(o, "toggle")
 		local row = newRow(page, o.Desc and 54 or 44, o.Title, o.Desc, 60)
 		local tb = create("TextButton", {
-			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(48, 26),
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(40, 22),
 			Text = "", AutoButtonColor = false, BorderSizePixel = 0,
 		}, row)
-		round(tb, 13)
-		stroke(tb, 0.8)
-		local knob = create("Frame", {AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(20, 20), BorderSizePixel = 0, BackgroundColor3 = Color3.new(1, 1, 1)}, tb)
-		round(knob, 10)
+		round(tb, 11)
+		stroke(tb, 0, "line")
+		local knob = create("Frame", {AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(18, 18), BorderSizePixel = 0, BackgroundColor3 = Color3.new(1, 1, 1)}, tb)
+		round(knob, 9)
 		bind(tb, "BackgroundColor3", function() return get() and WHITE or T("off") end)
 		local tbGrad = accentGradient(tb)
 		bind(knob, "BackgroundColor3", function() return get() and T("onacc") or WHITE end)
 		local function paint(animate)
 			local on = get() and true or false
-			local pos = on and UDim2.new(1, -23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
+			local pos = on and UDim2.new(1, -20, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
+			knob.BackgroundTransparency = on and 0 or 0.45
 			local col = on and WHITE or T("off")
 			tbGrad.Enabled = on
 			knob.BackgroundColor3 = on and T("onacc") or WHITE
 			if animate then
-				play(knob, TI.spring, {Position = pos, Size = UDim2.fromOffset(20, 20)})
+				play(knob, TI.spring, {Position = pos, Size = UDim2.fromOffset(18, 18)})
 				play(tb, TI.med, {BackgroundColor3 = col})
 			else
-				knob.Position, knob.Size, tb.BackgroundColor3 = pos, UDim2.fromOffset(20, 20), col
+				knob.Position, knob.Size, tb.BackgroundColor3 = pos, UDim2.fromOffset(18, 18), col
 			end
 		end
 		paint(false)
 		refreshers[#refreshers + 1] = function() paint(false) end
-		tb.MouseButton1Down:Connect(function() play(knob, TI.fast, {Size = UDim2.fromOffset(26, 20)}) end)
+		tb.MouseButton1Down:Connect(function() play(knob, TI.fast, {Size = UDim2.fromOffset(23, 18)}) end)
 		tb.MouseButton1Click:Connect(function()
 			set(not get())
 			paint(true)
 		end)
-		tb.MouseLeave:Connect(function() play(knob, TI.fast, {Size = UDim2.fromOffset(20, 20)}) end)
+		tb.MouseLeave:Connect(function() play(knob, TI.fast, {Size = UDim2.fromOffset(18, 18)}) end)
 	end
 
 	local function sliderRow(page, o)
@@ -996,8 +1014,14 @@ function UI:CreateWindow(opts)
 		local row = newRow(page, o.Desc and 72 or 62, o.Title, o.Desc)
 		local value = makeText(row, "", 13, "sub", true)
 		value.AnchorPoint, value.Position, value.Size = Vector2.new(1, 0), UDim2.new(1, -14, 0, 8), UDim2.new(0.3, 0, 0, 20)
-		value.TextXAlignment = Enum.TextXAlignment.Right
-		local bar = create("Frame", {Position = UDim2.new(0, 14, 1, -20), Size = UDim2.new(1, -28, 0, 4), BorderSizePixel = 0}, row)
+		value.TextXAlignment = Enum.TextXAlignment.Center
+		value.Size, value.AutomaticSize, value.TextTruncate = UDim2.fromOffset(44, 20), Enum.AutomaticSize.X, Enum.TextTruncate.None
+		value.BackgroundTransparency, value.BorderSizePixel, value.TextSize = 0, 0, 12
+		bind(value, "BackgroundColor3", "control")
+		round(value, 4)
+		stroke(value, 0, "line")
+		create("UIPadding", {PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6)}, value)
+		local bar = create("Frame", {Position = UDim2.new(0, 14, 1, -20), Size = UDim2.new(1, -28, 0, 3), BorderSizePixel = 0}, row)
 		bind(bar, "BackgroundColor3", "off")
 		round(bar, 2)
 		local fill = create("Frame", {Size = UDim2.fromScale(0, 1), BorderSizePixel = 0}, bar)
@@ -1005,11 +1029,11 @@ function UI:CreateWindow(opts)
 		accentGradient(fill, 0)
 		round(fill, 2)
 		local knob = create("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(18, 18), Position = UDim2.fromScale(0, 0.5),
+			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 12), Position = UDim2.fromScale(0, 0.5),
 			BorderSizePixel = 0, ZIndex = 2, BackgroundColor3 = Color3.new(1, 1, 1),
 		}, bar)
 		round(knob, 12)
-		bind(create("UIStroke", {Thickness = 2}, knob), "Color", "accent")
+		bind(knob, "BackgroundColor3", "accent")
 		local hit = create("TextButton", {BackgroundTransparency = 1, Text = "", Position = UDim2.new(0, -8, 0.5, -14), Size = UDim2.new(1, 16, 0, 28), ZIndex = 3}, bar)
 
 		local function paint(animate)
@@ -1044,12 +1068,12 @@ function UI:CreateWindow(opts)
 				commit = function(self)
 					self.committed = true
 					page.scroll.ScrollingEnabled = false -- ya es un arrastre: la pagina no se desplaza
-					play(knob, TI.fast, {Size = UDim2.fromOffset(24, 24)})
+					play(knob, TI.fast, {Size = UDim2.fromOffset(17, 17)})
 				end,
 				release = function(self)
 					if not self.committed then return end
 					page.scroll.ScrollingEnabled = true
-					play(knob, TI.spring, {Size = UDim2.fromOffset(18, 18)})
+					play(knob, TI.spring, {Size = UDim2.fromOffset(12, 12)})
 				end,
 			}
 			if not isTouch then
@@ -1092,7 +1116,7 @@ function UI:CreateWindow(opts)
 				Size = UDim2.new(1 / n, -4, 1, -4), Position = UDim2.new((i - 1) / n, 2, 0, 2),
 				BorderSizePixel = 0, BackgroundTransparency = 1,
 			}, holder)
-			round(frame, 10)
+			round(frame, 5)
 			local st = create("UIStroke", {Thickness = 1}, frame)
 			local b = create("TextButton", {
 				BackgroundTransparency = 1, Size = UDim2.new(1 / n, 0, 1, 0), Position = UDim2.new((i - 1) / n, 0, 0, 0),
@@ -1127,12 +1151,13 @@ function UI:CreateWindow(opts)
 		local options = o.Options or {}
 		local n = #options
 		local row = newRow(page, o.Desc and 96 or 80, o.Title, o.Desc)
-		local holder = create("Frame", {Position = UDim2.new(0, 14, 1, -42), Size = UDim2.new(1, -28, 0, 30), BackgroundTransparency = 0.9, BorderSizePixel = 0}, row)
-		bind(holder, "BackgroundColor3", "fg")
-		round(holder, 15)
+		local holder = create("Frame", {Position = UDim2.new(0, 14, 1, -42), Size = UDim2.new(1, -28, 0, 30), BorderSizePixel = 0}, row)
+		bind(holder, "BackgroundColor3", "control")
+		round(holder, 6)
+		stroke(holder, 0, "line")
 		local thumb = create("Frame", {Size = UDim2.new(1 / n, -4, 1, -4), Position = UDim2.fromOffset(2, 2), BorderSizePixel = 0}, holder)
 		thumb.BackgroundColor3 = WHITE
-		round(thumb, 13)
+		round(thumb, 4)
 		accentGradient(thumb)
 		local thumbSpring = newSpring(0, 0.004, function(x, v)
 			local stretch = math.min(math.abs(v) * 3, 18)
@@ -1154,8 +1179,10 @@ function UI:CreateWindow(opts)
 		for i, option in ipairs(options) do
 			local b = create("TextButton", {
 				BackgroundTransparency = 1, Size = UDim2.new(1 / n, 0, 1, 0), Position = UDim2.new((i - 1) / n, 0, 0, 0),
-				Font = FONT_BOLD, Text = option, TextSize = 12, AutoButtonColor = false, ZIndex = 2,
+				Font = FONT_BOLD, Text = option, TextSize = 12, TextScaled = true, AutoButtonColor = false, ZIndex = 2,
 			}, holder)
+			create("UITextSizeConstraint", {MaxTextSize = 12, MinTextSize = 8}, b)
+			create("UIPadding", {PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 3)}, b)
 			bind(b, "TextColor3", function() return (get() == option) and T("onacc") or T("sub") end)
 			b.MouseButton1Click:Connect(function()
 				set(option)
@@ -1173,13 +1200,13 @@ function UI:CreateWindow(opts)
 		local function label() return (o.Prefix or "") .. string.upper(tostring(get() or "")) end
 		local btn = create("TextButton", {
 			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(128, 28),
-			BackgroundTransparency = 0.9, BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 12, AutoButtonColor = false,
+			BorderSizePixel = 0, Font = FONT_BOLD, TextSize = 12, AutoButtonColor = false,
 			Text = label(), TextTruncate = Enum.TextTruncate.AtEnd,
 		}, row)
-		bind(btn, "BackgroundColor3", "fg")
+		bind(btn, "BackgroundColor3", "control")
 		bind(btn, "TextColor3", "fg")
-		round(btn, 14)
-		local st = stroke(btn, 0.8)
+		round(btn, 5)
+		local st = stroke(btn, 0, "line")
 		pressable(btn)
 		refreshers[#refreshers + 1] = function() btn.Text = label() end
 		btn.MouseButton1Click:Connect(function()
@@ -1196,7 +1223,7 @@ function UI:CreateWindow(opts)
 				if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
 				conn:Disconnect()
 				if blink then blink:Cancel() end
-				st.Transparency = 0.8
+				st.Transparency = 0
 				if input.KeyCode ~= Enum.KeyCode.Escape then set(input.KeyCode.Name) end
 				win:Refresh()
 				task.defer(function() listening = false end)
@@ -1213,7 +1240,7 @@ function UI:CreateWindow(opts)
 			BorderSizePixel = 0, BackgroundColor3 = WHITE,
 		}, row)
 		accentGradient(face)
-		round(face, 12)
+		round(face, 5)
 		local btn = create("TextButton", {
 			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
 			Font = FONT_BOLD, TextSize = 12, AutoButtonColor = false, Text = lbl,
@@ -1950,7 +1977,7 @@ function UI:CreateWindow(opts)
 			{Type = "Toggle", Title = "Animations", Desc = "Off = instant, no motion at all.", Key = "Animations",
 				Callback = function() changed() end},
 			{Type = "Toggle", Title = "Liquid Glass Motion", Desc = "Drifting light and a shimmering edge.", Key = "Sheen",
-				Callback = function() changed() end},
+				Callback = function() win:ApplyGlass() changed() end},
 			{Type = "Section", Title = "Notifications"},
 			{Type = "Toggle", Title = "Notifications", Desc = "Show notices for events.", Key = "Notify", Callback = changed},
 			{Type = "Toggle", Title = "Dynamic Island", Desc = "Notices on a top pill. Off = bottom toasts.", Key = "Island",
@@ -2114,6 +2141,7 @@ function UI:CreateWindow(opts)
 		keepOnScreen() -- otra escala de UI: la ventana sigue dentro de la pantalla
 		applyBlur()
 		applyPattern()
+		win:ApplyGlass()
 		showIsland(cfg.Island)
 		if not cfg.Island and quickOpen then win:CloseIslandQuick() end
 		backdrop.BackgroundTransparency = cfg.Transparency
