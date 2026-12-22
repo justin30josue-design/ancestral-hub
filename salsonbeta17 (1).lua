@@ -276,7 +276,7 @@ local S = {
     strSpeedMode = "Intensity",
     -- Pull Force: LinearVelocity en X, Y y Z (nunca suelta la Y). Usa Pull Speed y Max Force. pfGain = lo seco que frena al llegar.
     pfGain = 15,
-    strV2Vel = "AssemblyLinearVelocity", strV3Vel = "AssemblyLinearVelocity",
+    strV2Vel = "Default", strV3Vel = "Default", -- "Default" = el Strength original (AssemblyLinearVelocity + Intensity, ignora Near / Far)
     strV2Far = 55, strV2Near = 15, strV3Far = 15, strV3Near = 55,
     -- Auto Block (de "The Very Convenient Open Source Auto Block"): bloquea solo (tecla F) segun las animaciones del enemigo
     autoBlock = false, abM1 = true, abDash = true, abPunches = true, abWhirlwind = true, abCloth = true,
@@ -445,8 +445,8 @@ do
     if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Strength V1" or S.mode == "Strength V2" or S.mode == "Strength V3" or S.mode == "Pull Force") then S.mode = "Magnetic V2" end
     S.pfGain = math.clamp(tonumber(S.pfGain) or 15, 5, 40)
     if S.strSpeedMode ~= "Near / Far" then S.strSpeedMode = "Intensity" end
-    if S.strV2Vel ~= "LinearVelocity" then S.strV2Vel = "AssemblyLinearVelocity" end
-    if S.strV3Vel ~= "LinearVelocity" then S.strV3Vel = "AssemblyLinearVelocity" end
+    if S.strV2Vel ~= "LinearVelocity" and S.strV2Vel ~= "AssemblyLinearVelocity" then S.strV2Vel = "Default" end
+    if S.strV3Vel ~= "LinearVelocity" and S.strV3Vel ~= "AssemblyLinearVelocity" then S.strV3Vel = "Default" end
     if S.detectMode ~= "Facing" and S.detectMode ~= "Raycast" then S.detectMode = "Facing" end
     S.pullStrength = math.clamp(math.floor((tonumber(S.pullStrength) or 35) + 0.5), 15, 100)
     S.raycastInterval = math.max(math.floor((tonumber(S.raycastInterval) or 2) + 0.5), 1)
@@ -2320,7 +2320,8 @@ local function startPull(part)
     local maxS = math.clamp(tonumber(S.strMaxSpeed) or 120, 5, 400)
     if minS > maxS then minS = maxS end
     local startDistRef = nil -- distancia al empezar (referencia de la ley)
-    local nearFar = distLaw ~= nil and S.strSpeedMode == "Near / Far"
+    local strVel = (distLaw == 2) and S.strV2Vel or S.strV3Vel
+    local nearFar = distLaw ~= nil and S.strSpeedMode == "Near / Far" and strVel ~= "Default" -- Default ignora Near / Far
     local nearS, farS = 0, 0
     if nearFar then
         nearS = math.clamp(tonumber((distLaw == 2) and S.strV2Near or S.strV3Near) or 35, 5, 250)
@@ -3760,16 +3761,16 @@ tabMain:Build({
     desc(sld("Max Speed", "strMaxSpeed", 20, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end), "Fastest the pull can go, so it never gets too violent. V3 needs enough Pull Duration or Pull Strength to arrive."),
 
     {Type = "Section", Title = "Strength V2"},
-    desc(pick("V2 Velocity", "strV2Vel", {"AssemblyLinearVelocity", "LinearVelocity"}),
-        "How Strength V2 applies its speed. AssemblyLinearVelocity = written every frame, Y stays free. LinearVelocity = constraint (firmer), uses Max Force and holds your height."),
+    desc(pick("V2 Velocity", "strV2Vel", {"Default", "AssemblyLinearVelocity", "LinearVelocity"}),
+        "How Strength V2 applies its speed. Default = the original Strength (ignores Near / Far). AssemblyLinearVelocity = written every frame, Y stays free. LinearVelocity = constraint (firmer), uses Max Force and holds your height."),
     desc(sld("V2 Far Speed", "strV2Far", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
         "Speed when the pull starts, far from the target. Only with Speed Mode = Near / Far."),
     desc(sld("V2 Near Speed", "strV2Near", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
         "Speed as you reach the target. Only with Speed Mode = Near / Far."),
 
     {Type = "Section", Title = "Strength V3"},
-    desc(pick("V3 Velocity", "strV3Vel", {"AssemblyLinearVelocity", "LinearVelocity"}),
-        "How Strength V3 applies its speed. AssemblyLinearVelocity = written every frame, Y stays free. LinearVelocity = constraint (firmer), uses Max Force and holds your height."),
+    desc(pick("V3 Velocity", "strV3Vel", {"Default", "AssemblyLinearVelocity", "LinearVelocity"}),
+        "How Strength V3 applies its speed. Default = the original Strength (ignores Near / Far). AssemblyLinearVelocity = written every frame, Y stays free. LinearVelocity = constraint (firmer), uses Max Force and holds your height."),
     desc(sld("V3 Far Speed", "strV3Far", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
         "Speed when the pull starts, far from the target. Only with Speed Mode = Near / Far."),
     desc(sld("V3 Near Speed", "strV3Near", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
