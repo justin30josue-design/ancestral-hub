@@ -1,5 +1,4 @@
 --[[
-    Lang.lua  |  Prismatic Hub: idiomas (English / Spanish)
     Traduce EN VIVO todos los textos de la ventana. Los textos base estan en ingles; si falta una
     traduccion, ese texto se queda en ingles. Para anadir texto: M.ES["English text"] = "Texto en espanol".
 
@@ -241,7 +240,7 @@ M.ES = {
     -- Flow
     ["Flow Intensity"] = "Intensidad de fluidez", ["Natural curves + soft start. 0% = off."] = "Curvas naturales + arranque suave. 0% = apagado.",
     -- Auto Block
-    ["Reads enemy attack animations and holds your block key (F) at the right moment. Made for The Strongest Battlegrounds. Based on the open source Auto Block by Ayer (@aristooey)."] = "Lee las animaciones de ataque del enemigo y mantiene tu tecla de bloqueo (F) en el momento justo. Hecho para The Strongest Battlegrounds. Basado en el Auto Block open source de Ayer (@aristooey).",
+    ["Reads enemy attack animations and holds your block key (F) at the right moment.."] = "Lee las animaciones de ataque del enemigo y mantiene tu tecla de bloqueo (F) en el momento justo..",
     ["Blocks incoming attacks for you (key F)."] = "Bloquea los ataques por ti (tecla F).",
     ["What to Block"] = "Qué bloquear", ["Consecutive Punches"] = "Golpes consecutivos",
     ["Lethal Whirlwind Stream"] = "Torbellino letal", ["Binding Cloth"] = "Tela vinculante",
@@ -305,6 +304,10 @@ M.ES = {
     ["Land Height"] = "Altura de aterrizaje", ["Fine tune of the landing height. It is added to the target like Height Clearance, so detection, aim, snap and velocity 0 all use it, even with Land On Top off. Negative = lower, positive = higher. Default -1.0."] = "Ajuste fino de la altura de aterrizaje. Se suma al objetivo como Height Clearance, así que detección, aim, snap y velocidad 0 lo usan, incluso con Aterrizar encima apagado. Negativo = más bajo, positivo = más alto. Por defecto -1.0.",
     ["Smooth Velocity To 0"] = "Velocidad 0 suave", ["At the end of the pull your speed fades to 0 like Smooth End instead of dropping at once. A fast pull shortens the fade by itself so you don't slide past the target. Instant Stop and Inertia keep their own ending."] = "Al terminar el pull tu velocidad baja a 0 poco a poco, como Smooth End, en vez de caer de golpe. Un pull rápido acorta la bajada solo para que no te pases del objetivo. Instant Stop e Inertia conservan su propio final.",
     ["Smooth Zero Intensity"] = "Intensidad de la bajada", ["Longer fade and a little more slide allowed after the snap. 0% = very short, 100% = up to 0.3 s."] = "Bajada más larga y un poco más de deslizamiento permitido tras el snap. 0% = muy corta, 100% = hasta 0.3 s.",
+    ["Ego Pivot"] = "Pivot de Ego", ["PivotTo onto the target, only once you are inside Pivot Range. Pull + Pivot = your selected pull runs first, then the pivot. Pivot Only = no pull: it waits until you get close, then pivots."] = "PivotTo sobre el objetivo, solo cuando estás dentro del Rango del pivot. Pull + Pivot = primero corre el pull que elegiste y luego el pivot. Pivot Only = sin pull: espera a que te acerques y hace el pivot.",
+    ["Pivot Range"] = "Rango del pivot", ["Horizontal distance to the pull goal that triggers the pivot."] = "Distancia horizontal a la meta del pull que activa el pivot.",
+    ["Pivot Wait"] = "Espera del pivot", ["Pivot Only: how long it waits for you to get inside the range."] = "Pivot Only: cuánto espera a que entres en el rango.",
+    ["Pivot Editor 3D"] = "Editor de pivot 3D", ["Choose where the pivot puts you: body, grid and a circle you move in 3D."] = "Elige dónde te deja el pivot: cuerpo, cuadrícula y un círculo que mueves en 3D.",
     ["Fixed Goal"] = "Meta fija", ["Strength modes only. Ego Dash Hub style: the point you are pulled to is fixed when the pull starts (no chasing, no IK lead). Off = it follows the target. With no initial teleport, a moving target can end up far from the fixed point."] = "Solo modos Strength. Estilo Ego Dash Hub: el punto al que te tira se fija al empezar el pull (no persigue ni usa el adelanto del IK). Apagado = sigue al objetivo. Sin teleport inicial, un objetivo en movimiento puede acabar lejos del punto fijo.",
     ["Land On Top"] = "Aterrizar encima", ["The pull leaves you ON TOP of the target (Magnetic: 2.5 studs above the torso, Strength: standing on it like Ego Dash Hub) and climbs / drops there while you move in. Off = you end at torso height."] = "El pull te deja ENCIMA del objetivo (Magnetic: 2.5 studs sobre el torso, Strength: de pie sobre él como Ego Dash Hub) y sube / baja hasta ahí mientras avanzas. Apagado = terminas a la altura de su torso.",
     ["Braking"] = "Frenado", ["All three pulls. The dash's stepped decay: the speed drops x0.95 every 1/60 s and ends with the dash's stepped brake, finishing right at Pull Duration. Off = the speed is not braked this way (default). Sync is in Settings > General > Pull."] = "Los tres pulls. El stepped decay del dash: la velocidad baja x0.95 cada 1/60 s y termina con el frenazo escalonado del dash, justo al acabar Pull Duration. Apagado = la velocidad no se frena así (por defecto). Sync está en Ajustes > General > Pull.",

@@ -1,14 +1,11 @@
 --[[
-    Prismatic Hub v8.0  |  iOS Edition (LinearVelocity Tech Rebuild + Manual PULL Circle)   -- antes "ClaudeMaxxing"; by Javier
     beta18: Magnet Blend (from A2), Target = Head / Neck / Torso (Auto removed), EN / ES texts for the new options
     beta19: Pull Speed Y, Frog Jump + Lock-On (from Ego Dash Hub), Lock button, Dash Cancel style (Y and Dash Cancel style removed in beta21)
     beta20: removed Fixed Time / Start Burst / Chase Boost / Dash Stop
-    beta21: removed Pull Speed Y / Stick / Max Force / Ego Dash cancel; new Auto Block tab (from "The Very Convenient Open Source Auto Block")
     beta22: Auto Block moved to a module (modules/AutoBlock.lua in the repo) that loads on demand
     beta23: Anti-Gravity while pulling; Zero Velocity On Snap (snap within range = all speed 0, else dash speed 0)
     beta24: Snap Range slider (0.1 steps) for Zero Velocity On Snap; Pull Duration in 0.01 steps; animated/video background removed
     beta25: Zero Velocity Mode (All / Linear / Horizontal / Angular) + Zero Hold Frames (keeps the zero velocity for extra frames after the snap)
-    beta26: renamed to Prismatic Hub (old ClaudeMaxxing settings file is read and carried over); Zero Velocity Mode / Target are multi-select;
             Freeze -Y; Teleport mode removed; Magnetic V1 (AssemblyLinearVelocity) / V2 (LinearVelocity) / V3 (VectorForce); Natural Pull
     beta30: UI rework (EgoUI 1.7): Cascade-style sidebar with collapsible sections, tabs and sub-tabs (active one highlighted with the theme accent), title bar with
             sidebar toggle / back / forward / search; tabs renamed (Combat, Targeting, Defense, Automation, Visuals, Fun, Settings, Appearance); header icon and
@@ -19,7 +16,6 @@
             with a floating image button (asset 134196336534219, draggable); quick card background follows the UI theme; new Fun tab: Headless / Korblox
             (moved from Visuals) + floating Dash Cancel button (size / roundness / transparency without touching the border / on-off / lock position;
             modes Normal, Velocity 0 (uses the pull's Zero Velocity Mode), Both = both at once); old ClaudeMaxxing_* files are deleted from the
-            executor folder on load (settings are carried over to PrismaticHub_v8.json first); script copies are no longer cached on disk
             (EgoUI / Lang / AutoBlock / AutoDash download on every load and the old copies are deleted): only PrismaticHub_v8.json stays
     beta30: Magnetic V5 (LineForce: magnet-like pull toward a point, Responsiveness + Side Grip) / V6 (RopeConstraint: a winch reels you in on a rope
             tied to the target, Winch Force + optional visible rope)
@@ -58,6 +54,10 @@
     beta34: PULL REBUILD v2 (correcciones al beta33): Magnetic V1 / V2 usan Pull Speed (ya no la velocidad del dash); Braking (stepped decay del dash)
             ON / OFF, apagado por defecto; Strength V1 recibe el Smooth End de Ego Dash Hub y gira la direccion con slerp (CFrame:Lerp); vuelven
             Deceleration / Smooth / Curve / Flow / Natural Pull / Magnet Blend (solo se queda fuera el Pull Damping del Blend)
+
+    beta42: EGO PIVOT (Combat > Pull): PivotTo solo al llegar al Pivot Range (0.1 - 2 studs). Off (por defecto) / Pull + Pivot (corre el pull que
+            elegiste y al entrar en rango hace el pivot) / Pivot Only (sin pull: espera hasta Pivot Wait a que te acerques). Editor 3D del punto
+            del pivot en PivotEditor.lua (modulo bajo demanda)
 
     Original logic: Astral (@lanzintherandom)  |  Made by Ego
     UI: EgoUI (loaded from GitHub, cached on disk)
@@ -175,7 +175,6 @@ task.spawn(function()
 end)
 
 -- =====================================================================
--- SETTINGS (persisted when the executor supports writefile)
 -- =====================================================================
 local SAVE_FILE = "PrismaticHub_v8.json"
 local OLD_SAVE_FILE = "ClaudeMaxxing_v8.json" -- archivo de ajustes de antes del cambio de nombre
@@ -267,6 +266,11 @@ local S = {
     smoothZero = true, smoothZeroAmount = 50,
     -- Fixed Goal (solo Strength V1, estilo Ego Dash Hub): el punto al que te tira se fija al empezar el pull (no persigue al objetivo ni usa el adelanto del IK)
     fixedGoal = false,
+    -- Ego Pivot (PivotTo): "Off" | "Pull + Pivot" | "Pivot Only". Se dispara al estar a pivotRange studs (horizontal) de la meta del pull.
+    -- pivotX / Y / Z = donde caes respecto a esa meta, en studs: derecha / arriba / delante del objetivo (se editan en el editor 3D)
+    egoPivot = "Off",
+    pivotRange = 1, pivotWait = 1.5,
+    pivotX = 0, pivotY = 0, pivotZ = 0,
     -- Strength V2 / V3 (ley de velocidad segun la distancia): V2 = rapido lejos y lento cerca; V3 = lento lejos y rapido cerca.
     -- Velocidad base = Pull Strength. strDistIntensity (0-100 %) = cuanto cambia la velocidad con la distancia (0 = constante como V1).
     -- strMinSpeed / strMaxSpeed = limites de velocidad (studs/s) para que no sea ni demasiado lento ni demasiado rapido.
@@ -278,7 +282,6 @@ local S = {
     pfGain = 15,
     strV2Vel = "Default", strV3Vel = "Default", -- "Default" = el Strength original (AssemblyLinearVelocity + Intensity, ignora Near / Far)
     strV2Far = 55, strV2Near = 15, strV3Far = 15, strV3Near = 55,
-    -- Auto Block (de "The Very Convenient Open Source Auto Block"): bloquea solo (tecla F) segun las animaciones del enemigo
     autoBlock = false, abM1 = true, abDash = true, abPunches = true, abWhirlwind = true, abCloth = true,
     abFacing = true, abAutoM1 = false, abRotate = false, abRotateMethod = "BodyGyro", abNetFlags = true,
     -- Instant Stop: al ponerse la velocidad en 0 el pull termina en ese mismo instante (sin esperar frames)
@@ -327,7 +330,7 @@ local PERSIST = {
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "smoothZero", "smoothZeroAmount", "fixedGoal", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strSpeedMode", "strV2Vel", "strV3Vel", "strV2Far", "strV2Near", "strV3Far", "strV3Near", "pfGain",
+    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "smoothZero", "smoothZeroAmount", "fixedGoal", "egoPivot", "pivotRange", "pivotWait", "pivotX", "pivotY", "pivotZ", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strSpeedMode", "strV2Vel", "strV3Vel", "strV2Far", "strV2Near", "strV3Far", "strV3Near", "pfGain",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
@@ -369,7 +372,6 @@ pcall(function()
     end
 end)
 
--- Limpieza: borra los archivos del nombre viejo (ClaudeMaxxing_*) de la carpeta del executor, para que nadie pueda abrirla y sacar scripts.
 -- Los ajustes NO se pierden: arriba ya se copiaron a PrismaticHub_v8.json, y el json viejo solo se borra si el nuevo existe.
 pcall(function()
     if not (isfile and delfile) then return end
@@ -448,6 +450,11 @@ do
     if S.strV2Vel ~= "LinearVelocity" and S.strV2Vel ~= "AssemblyLinearVelocity" then S.strV2Vel = "Default" end
     if S.strV3Vel ~= "LinearVelocity" and S.strV3Vel ~= "AssemblyLinearVelocity" then S.strV3Vel = "Default" end
     if S.detectMode ~= "Facing" and S.detectMode ~= "Raycast" then S.detectMode = "Facing" end
+    if S.egoPivot == "Pivot + Pull" then S.egoPivot = "Pull + Pivot" elseif S.egoPivot == "Pivot" then S.egoPivot = "Pivot Only" end
+    if S.egoPivot ~= "Pull + Pivot" and S.egoPivot ~= "Pivot Only" then S.egoPivot = "Off" end
+    S.pivotRange = math.clamp(tonumber(S.pivotRange) or 1, 0.1, 2)
+    S.pivotWait = math.clamp(tonumber(S.pivotWait) or 1.5, 0.2, 3)
+    for _, k in ipairs({"pivotX", "pivotY", "pivotZ"}) do S[k] = math.clamp(tonumber(S[k]) or 0, -4, 4) end
     S.pullStrength = math.clamp(math.floor((tonumber(S.pullStrength) or 35) + 0.5), 15, 100)
     S.raycastInterval = math.max(math.floor((tonumber(S.raycastInterval) or 2) + 0.5), 1)
     S.sync = S.sync ~= false
@@ -501,7 +508,6 @@ local REPO_BASES  = {
     "https://raw.githubusercontent.com/justin30josue-design/ancestral-hub/main/",
 }
 
--- descarga un modulo del repo, lo compila y lo valida. NO guarda copia en disco (cacheName ya no se usa): la carpeta del executor
 -- solo conserva la configuracion (PrismaticHub_v8.json), asi nadie puede abrirla y llevarse los scripts. Sin internet el script no arranca.
 local function loadLib(file, cacheName, isValid)
     local compile = loadstring or load
@@ -2234,6 +2240,39 @@ local function curveShape(x)
     return (CURVES[S.curve] or CURVES["In-Out"])(x)
 end
 
+-- =====================================================================
+-- EGO PIVOT (en la tabla Move para no gastar variables locales del script)
+-- =====================================================================
+-- Entraste en el Pivot Range? Distancia horizontal a la meta, mirando tambien el tramo recorrido desde el frame anterior: con un dash
+-- rapido puedes cruzar un rango de 0.1 studs entre dos frames. st = estado de este pull.
+function Move.pivotHit(st, pos, aim)
+    local rel = pos - aim
+    local prev = st.rel or rel
+    st.rel = rel
+    local dx, dz = rel.X - prev.X, rel.Z - prev.Z
+    local len2 = dx * dx + dz * dz
+    local k = 1
+    if len2 > 1e-8 and len2 < 225 then k = math.clamp(-(prev.X * dx + prev.Z * dz) / len2, 0, 1) end -- salto > 15 studs: no cuenta el tramo
+    local x, z = prev.X + dx * k, prev.Z + dz * k
+    local range = math.clamp(tonumber(S.pivotRange) or 1, 0.1, 2) + 0.001
+    return x * x + z * z <= range * range and math.abs(rel.Y) <= 8
+end
+
+-- PivotTo a la meta + tu desplazamiento (derecha / arriba / delante DEL OBJETIVO) y quieto ahi
+function Move.doPivot(r, aim, part, targetModel)
+    local body = (targetModel and targetModel:FindFirstChild("HumanoidRootPart")) or part
+    local look = body.CFrame.LookVector
+    local front = Vector3.new(look.X, 0, look.Z)
+    front = front.Magnitude > 0.001 and front.Unit or Vector3.new(0, 0, -1)
+    local right = Vector3.new(-front.Z, 0, front.X)
+    local point = aim + right * (tonumber(S.pivotX) or 0) + Vector3.new(0, tonumber(S.pivotY) or 0, 0) + front * (tonumber(S.pivotZ) or 0)
+    if dashVelocity and dashVelocity.Parent then pcall(function() dashVelocity:Destroy() end) end -- que el dash no te arrastre fuera
+    dashVelocity = nil
+    snapRootTo(r, point)
+    r.AssemblyLinearVelocity = Vector3.zero
+    r.AssemblyAngularVelocity = Vector3.zero
+end
+
 local function startPull(part)
     local DC = Move.dash
     stopPull(false)
@@ -2244,12 +2283,14 @@ local function startPull(part)
 
     local targetModel = part:FindFirstAncestorOfClass("Model")
     Move.endLock() -- un pull nuevo suelta el lock (como en Ego Dash Hub)
+    local pivotOnly = S.egoPivot == "Pivot Only" -- sin pull: no se toca tu velocidad ni el dash, solo se espera el rango
+    local pivotAfter = S.egoPivot == "Pull + Pivot" -- corre el pull elegido y el pivot entra al llegar al rango
     -- Frog Jump: la ventana cubre el pull y luego Frog Window segundos mas (se alarga al terminar el pull)
-    Move.frogStart(S.pullDuration)
-    createPullPlatform(root, targetModel, part)
+    Move.frogStart(pivotOnly and S.pivotWait or S.pullDuration)
+    if not pivotOnly then createPullPlatform(root, targetModel, part) end
     applyNoclipForModel(targetModel)
 
-    if S.dashCancel and dashVelocity and dashVelocity.Parent then
+    if not pivotOnly and S.dashCancel and dashVelocity and dashVelocity.Parent then
         pcall(function() dashVelocity:Destroy() end)
     end
 
@@ -2288,6 +2329,36 @@ local function startPull(part)
             if v then return Vector3.new(v.X, 0, v.Z) end
         end
         return flatVelOf(p)
+    end
+
+    if pivotOnly then
+        local st, began = {}, os.clock()
+        local conn
+        local function watchRange()
+            local r = getRoot()
+            if not alive or not r or not part.Parent or os.clock() - began > S.pivotWait then
+                stopPull(true)
+                return true
+            end
+            local aim = nodePos(part) + clearanceOffset
+            if S.pingComp then
+                local off = compensatedPos(part) + clearanceOffset - aim
+                if off.Magnitude > 2 then off = off.Unit * 2 end
+                aim += off
+            end
+            if Move.pivotHit(st, r.Position, aim) then
+                Move.doPivot(r, aim, part, targetModel)
+                Move.pullEnded(targetModel)
+                stopPull(true)
+                return true
+            end
+            return false
+        end
+        if watchRange() then return end -- ya estabas en rango
+        conn = RunService.Heartbeat:Connect(watchRange)
+        pullConn = conn -- stopPull (cancelar dash, otro pull, morir...) corta la espera
+        Move.pulse(true)
+        return
     end
     setHorizontalVelocityZero(root)
 
@@ -2387,6 +2458,7 @@ local function startPull(part)
     local lastSpeed = nil -- velocidad horizontal que se aplico el frame anterior (la usa el IK para calcular el tiempo de contacto)
     local flowDir, flowSpeed = nil, 0 -- Flow: direccion y velocidad suavizadas
     local natVel = nil -- Natural Pull: velocidad X/Z que se aplica de verdad (aceleracion limitada)
+    local pivotState = {} -- Pull + Pivot: posicion relativa del frame anterior
     local INSTANT_DIST = 0.3  -- Instant Stop: "pegado" = a 0.3 studs (horizontal) del objetivo REAL
     local INSTANT_SPEED = 6   -- ... y con velocidad calculada de 6 studs/s o menos
     local instantCount = 0    -- frames seguidos cumpliendo lo anterior (hacen falta 2)
@@ -2727,6 +2799,17 @@ local function startPull(part)
         local brk = brakeAt(now, elapsed)
         local sp0 = (distLaw and lawSpeed(lastH) or baseSpeed) * brk
 
+        -- Pull + Pivot: en cuanto el pull te mete en el Pivot Range, PivotTo y fin del pull (sin snap ni inercia, que te sacarian del punto)
+        if pivotAfter and Move.pivotHit(pivotState, r.Position, aim) then
+            finishingZeroVel = true
+            Move.pullVy = nil
+            if pullConn then pullConn:Disconnect() pullConn = nil end
+            Move.doPivot(r, aim, part, targetModel)
+            Move.pullEnded(targetModel)
+            stopPull(true)
+            return
+        end
+
         -- IK: direccion hacia el punto de contacto (Predict Target = intercepcion; apagado = apunta a donde esta ahora). La direccion gira con slerp.
         -- El tiempo de contacto se calcula con la velocidad que de verdad llevas (la del frame anterior, tras Smooth / Flow / Natural Pull / Blend)
         -- y no con la teorica: asi el punto de contacto es el real (en las pruebas el error final baja de 0.47 a 0.05 studs sin Smooth / Natural).
@@ -2744,7 +2827,7 @@ local function startPull(part)
         local smoothI = S.smooth and math.clamp((S.smoothAmount or 0) / 100, 0, 1) or 0
         -- Strength V2 / V3: la ley de la distancia sustituye a Deceleration / Smooth (si no, se anularian entre si)
         local speed = distLaw and (lawSpeed(hDist) * brk) or (sp0 * profile(hDist, startDist, smoothI, elapsed))
-        if useStrength and S.smoothEnd then speed = speed * smoothEndScale(elapsed, hDist) end
+        if useStrength and S.smoothEnd and not pivotAfter then speed = speed * smoothEndScale(elapsed, hDist) end
         if useForce then -- proporcional a lo que falta (tope Pull Speed), nunca mas lento que el objetivo
             local tv = targetFlatVel(part).Magnitude
             speed = math.min(baseSpeed, math.max(hDist * pfGain, tv)) * brk
@@ -2754,7 +2837,7 @@ local function startPull(part)
         local finalSpeed = math.min(speed, hDist / safeDt)
 
         -- Instant Stop: pegado al objetivo (posicion real) y casi sin velocidad, 2 frames seguidos
-        if S.instantStop then
+        if S.instantStop and not pivotAfter then
             local real = nodePos(part) + clearanceOffset
             local realH = Vector3.new(real.X - r.Position.X, 0, real.Z - r.Position.Z).Magnitude
             if realH <= INSTANT_DIST and finalSpeed <= INSTANT_SPEED and yDone then
@@ -2891,6 +2974,15 @@ local function doTPAndStick()
 
     local initialPos = getTargetPosition(lockedTarget)
     if not initialPos or (root.Position - initialPos).Magnitude > S.range then return end
+
+    if S.egoPivot == "Pivot Only" then
+        local part = getTargetNode(lockedTarget)
+        if part then
+            lastPull = os.clock()
+            startPull(part)
+        end
+        return
+    end
 
     isChecking = true
     Detect.reset() -- ventana nueva: el primer frame lanza el rayo (Raycast) sin esperar al intervalo
@@ -3458,7 +3550,6 @@ end
 
 -- ---------------------------------------------------------------------
 -- MODULOS EN GITHUB (Auto Block y Auto Dash): se descargan bajo demanda, solo cuando activas algo que los usa
--- Auto Block: logica basada en "The Very Convenient Open Source Auto Block" de Ayer (@aristooey), proyecto open source
 -- (https://gitlab.com/aristooey/open-source). Cada modulo vive en la RAIZ del repo (AutoBlock.lua, AutoDash.lua). Cada vez que
 -- se carga se descarga de GitHub y NO se guarda copia en disco. Un solo cargador sirve para los dos.
 -- ---------------------------------------------------------------------
@@ -3667,6 +3758,7 @@ local function unload()
     pcall(AbsoluteSync.stop)
     pcall(HitboxMod.stop)
     pcall(ClonesMod.stop)
+    pcall(Move.editor.stop)
     pcall(Move.unload)
     pcall(function() win:Destroy() end)
 end
@@ -3675,6 +3767,25 @@ env.__PrismaticHubUnload = unload
 -- ---------------------------------------------------------------------
 -- Constructores declarativos de filas (valor en S, sonido y guardado incluidos)
 -- ---------------------------------------------------------------------
+-- PivotEditor.lua: editor 3D del punto del Ego Pivot. Se descarga la primera vez que lo abres
+Move.editorState = {want = false}
+Move.editor = Remote.make({
+    label = "Pivot Editor", api = 1, minSize = 3000,
+    files = {"PivotEditor.lua"},
+    wanted = function() return Move.editorState.want end,
+    extra = {
+        state = Move.editorState,
+        -- la misma meta que usa el pull: nodo del objetivo + goalLift
+        goalFor = function(model)
+            local node = getTargetNode(model)
+            return nodePos(node) + Vector3.new(0, goalLift(model, node), 0)
+        end,
+        refresh = function() refreshAll() end,
+        onOpen = function() win:Hide() end,
+        onClose = function() if alive then win:Show() end end,
+    },
+})
+
 -- =====================================================================
 -- IDIOMAS (English / Spanish): viven en el modulo Lang.lua del repo
 -- =====================================================================
@@ -3744,6 +3855,16 @@ tabMain:Build({
     desc(pick("Max Force", "maxForceType", {"Smooth", "Default", "Aggressive", "Extreme", "Infinite", "Dash"}),
         "Force limit of the pull constraint on X, Y and Z (LinearVelocity: Magnetic V2, Pull Force, and Strength V2 / V3 if set to it). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."),
     desc(sld("Max Force Multiplier", "maxForceMult", 0.5, 10, 0.5, function(v) return string.format("x%g", v) end), "Multiplies the Max Force type. Default x2 = 2e6. Infinite ignores it."),
+
+    {Type = "Section", Title = "Ego Pivot"},
+    desc(pick("Ego Pivot", "egoPivot", {"Off", "Pull + Pivot", "Pivot Only"}),
+        "PivotTo onto the target, only once you are inside Pivot Range. Pull + Pivot = your selected pull runs first, then the pivot. Pivot Only = no pull: it waits until you get close, then pivots."),
+    desc(sld("Pivot Range", "pivotRange", 0.1, 2, 0.1, studs), "Horizontal distance to the pull goal that triggers the pivot."),
+    desc(sld("Pivot Wait", "pivotWait", 0.2, 3, 0.1, secs), "Pivot Only: how long it waits for you to get inside the range."),
+    {Type = "Button", Title = "Pivot Editor 3D", Desc = "Choose where the pivot puts you: body, grid and a circle you move in 3D.", Label = "OPEN", Callback = function()
+        Move.editorState.want = true
+        Move.editor.sync()
+    end},
 
     {Type = "Section", Title = "Strength V1"},
     {Type = "Info", Height = 58, Text = "<b>Ego Dash Hub</b> pull: its own speed, <b>Pull Strength</b>, written in AssemblyLinearVelocity (X/Z, Y stays free). Direction by IK."},
@@ -3899,12 +4020,11 @@ tabLock:Build({
 })
 
 -- ---------------------------------------------------------------------
--- AUTO BLOCK (logica de "The Very Convenient Open Source Auto Block", de Ayer @aristooey)
 -- ---------------------------------------------------------------------
 local tabBlock = win:AddTab("Defense", {Section = "Gameplay", Icon = "shield"})
 tabBlock:Build({
     {Type = "Section", Title = "Auto Block"},
-    {Type = "Info", Height = 78, Text = "Reads enemy attack animations and holds your block key (F) at the right moment. Made for The Strongest Battlegrounds. Based on the open source Auto Block by Ayer (@aristooey)."},
+    {Type = "Info", Height = 78, Text = "Reads enemy attack animations and holds your block key (F) at the right moment.."},
     desc(tog("Auto Block", "autoBlock", function(v)
         AutoBlock.sync()
         notify("Auto Block", v and "Auto Block ON" or "Auto Block OFF")
@@ -4563,7 +4683,7 @@ Ghost.start()
 PingPred.setCompFactor(0.7 * (S.pingCompAmount or 100) / 100)
 if S.pingComp then PingPred.start() end
 
--- Auto Block: si estaba activado en la sesion anterior, arranca ahora (en otro hilo: espera a que exista Workspace.Live)
+-- Auto Block: si estaba activado en la sesion anterior, arranca ahora
 task.spawn(AutoBlock.sync)
 task.spawn(AutoDash.sync)
 task.spawn(AbsoluteSync.sync) -- Absolute Sync: carga al arrancar y avisa "Absolute Sync Loaded"
