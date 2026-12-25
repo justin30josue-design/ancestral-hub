@@ -60,6 +60,9 @@
             del pivot en PivotEditor.lua (modulo bajo demanda)
     beta43: INTERFAZ NUEVA: NeverloseUI.lua (widgets de Neverlose Reloaded + tactil) sustituye a EgoUI. Deslizar para bajar en paginas y menu,
             mantener el dedo sobre una fila muestra su descripcion, los sliders se mueven arrastrando de lado
+    beta44: Strength V2 / V3 se unen en Strength V1: Speed Curve (Far Fast por defecto = rapido lejos y lento cerca / Near Fast). PIVOT: Pivot Only usa la
+            deteccion Facing dentro de Window Start - Window End (se quita Pivot Wait), el PivotTo siempre cancela el dash y pone la velocidad a 0, y entra Pivot Intensity
+    beta45: EGO PHYSICS (EgoPhysics.lua): modo de pull con fisica propia en 3D, curvas, Max Speed y reporte de correlacion
 
     Original logic: Astral (@lanzintherandom)  |  Made by Ego
     UI: NeverloseUI (loaded from GitHub)
@@ -271,19 +274,21 @@ local S = {
     -- Ego Pivot (PivotTo): "Off" | "Pull + Pivot" | "Pivot Only". Se dispara al estar a pivotRange studs (horizontal) de la meta del pull.
     -- pivotX / Y / Z = donde caes respecto a esa meta, en studs: derecha / arriba / delante del objetivo (se editan en el editor 3D)
     egoPivot = "Off",
-    pivotRange = 1, pivotWait = 1.5,
+    pivotRange = 1,
+    pivotIntensity = 100, -- % del camino hasta el punto del pivot que recorre el PivotTo (100 = exacto en el punto)
     pivotX = 0, pivotY = 0, pivotZ = 0,
-    -- Strength V2 / V3 (ley de velocidad segun la distancia): V2 = rapido lejos y lento cerca; V3 = lento lejos y rapido cerca.
-    -- Velocidad base = Pull Strength. strDistIntensity (0-100 %) = cuanto cambia la velocidad con la distancia (0 = constante como V1).
-    -- strMinSpeed / strMaxSpeed = limites de velocidad (studs/s) para que no sea ni demasiado lento ni demasiado rapido.
-    strDistIntensity = 60, strMinSpeed = 8, strMaxSpeed = 120,
-    -- strSpeedMode: "Intensity" = la ley de arriba | "Near / Far" = tu eliges la velocidad lejos (al salir) y cerca (al llegar) para V2 y V3
-    -- (no usa Pull Strength, Distance Intensity ni Min / Max Speed). strV2Vel / strV3Vel = como se aplica la velocidad en cada uno.
-    strSpeedMode = "Intensity",
+    -- Strength V1, velocidad segun la distancia. strCurve: "Far Fast" = rapido lejos y lento cerca | "Near Fast" = lento lejos y rapido cerca.
+    -- Velocidad base = Pull Strength. strDistIntensity (0-100 %) = cuanto cambia con la distancia (0 = velocidad constante, con Deceleration / Smooth).
+    -- strMinSpeed / strMaxSpeed = limites de velocidad (studs/s).
+    strCurve = "Far Fast", strDistIntensity = 60, strMinSpeed = 8, strMaxSpeed = 120,
+    -- strSpeedMode: "Intensity" = la ley de arriba | "Near / Far" = tu eliges la velocidad lejos (al salir) y cerca (al llegar)
+    strSpeedMode = "Intensity", strFar = 55, strNear = 15,
+    -- strVel = como se aplica la velocidad de Strength V1
+    strVel = "AssemblyLinearVelocity",
+    -- Ego Physics (EgoPhysics.lua): curva del recorrido, tope de velocidad y aviso con el error real al terminar
+    physCurve = "Far Fast", physMaxSpeed = 120, physReport = true,
     -- Pull Force: LinearVelocity en X, Y y Z (nunca suelta la Y). Usa Pull Speed y Max Force. pfGain = lo seco que frena al llegar.
     pfGain = 15,
-    strV2Vel = "Default", strV3Vel = "Default", -- "Default" = el Strength original (AssemblyLinearVelocity + Intensity, ignora Near / Far)
-    strV2Far = 55, strV2Near = 15, strV3Far = 15, strV3Near = 55,
     autoBlock = false, abM1 = true, abDash = true, abPunches = true, abWhirlwind = true, abCloth = true,
     abFacing = true, abAutoM1 = false, abRotate = false, abRotateMethod = "BodyGyro", abNetFlags = true,
     -- Instant Stop: al ponerse la velocidad en 0 el pull termina en ese mismo instante (sin esperar frames)
@@ -332,7 +337,7 @@ local PERSIST = {
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "smoothZero", "smoothZeroAmount", "fixedGoal", "egoPivot", "pivotRange", "pivotWait", "pivotX", "pivotY", "pivotZ", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strSpeedMode", "strV2Vel", "strV3Vel", "strV2Far", "strV2Near", "strV3Far", "strV3Near", "pfGain",
+    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "smoothZero", "smoothZeroAmount", "fixedGoal", "egoPivot", "pivotRange", "pivotIntensity", "pivotX", "pivotY", "pivotZ", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strCurve", "strSpeedMode", "strVel", "strFar", "strNear", "pfGain", "physCurve", "physMaxSpeed", "physReport",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
@@ -369,6 +374,27 @@ pcall(function()
                 elseif typeof(dv) == "string" and typeof(S[k]) == "table" then
                     S[k] = {[dv] = true} -- guardados antiguos de un solo valor (targetPart / zeroVelMode): pasan a set
                 end
+            end
+        end
+        -- beta44: Strength V2 / V3 (en los ajustes y en tus presets) pasan a Strength V1 con su Speed Curve y sus velocidades
+        local function fromOld(old, new)
+            local v = (old.mode == "Strength V2" and "V2") or (old.mode == "Strength V3" and "V3")
+            if not v then return end
+            new.mode = "Strength V1"
+            new.strCurve = v == "V3" and "Near Fast" or "Far Fast"
+            local vel = old["str" .. v .. "Vel"]
+            if vel == "AssemblyLinearVelocity" or vel == "LinearVelocity" then
+                new.strVel = vel
+            else
+                new.strSpeedMode = "Intensity" -- "Default" ignoraba Near / Far
+            end
+            new.strFar = tonumber(old["str" .. v .. "Far"]) or new.strFar
+            new.strNear = tonumber(old["str" .. v .. "Near"]) or new.strNear
+        end
+        fromOld(data, S)
+        if type(S.presets) == "table" then
+            for _, p in pairs(S.presets) do
+                if type(p) == "table" then fromOld(p, p) end
             end
         end
     end
@@ -445,17 +471,19 @@ do
     if not okColor[S.hbxColor] then S.hbxColor = "White" end
     if not (S.hbxMaterial == "Plastic" or S.hbxMaterial == "Neon" or S.hbxMaterial == "ForceField") then S.hbxMaterial = "Plastic" end
     -- Mode: "Teleport" se elimino y "Magnetic" (sin version) era el LinearVelocity de ahora = V2
-    -- Rebuild de pulls: solo existen Magnetic V1 / V2 y Strength V1 / V2 / V3 (los viejos Pull V3-V7 pasan a Magnetic V2); la deteccion es Facing o Raycast (Trajectory / Sweep pasan a Facing)
-    if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Strength V1" or S.mode == "Strength V2" or S.mode == "Strength V3" or S.mode == "Pull Force") then S.mode = "Magnetic V2" end
+    -- Rebuild de pulls: solo existen Magnetic V1 / V2 y Strength V1 (los viejos Pull V3-V7 pasan a Magnetic V2); la deteccion es Facing o Raycast (Trajectory / Sweep pasan a Facing)
+    if not (S.mode == "Magnetic V1" or S.mode == "Magnetic V2" or S.mode == "Strength V1" or S.mode == "Pull Force" or S.mode == "Ego Physics") then S.mode = "Magnetic V2" end
     S.pfGain = math.clamp(tonumber(S.pfGain) or 15, 5, 40)
     if S.strSpeedMode ~= "Near / Far" then S.strSpeedMode = "Intensity" end
-    if S.strV2Vel ~= "LinearVelocity" and S.strV2Vel ~= "AssemblyLinearVelocity" then S.strV2Vel = "Default" end
-    if S.strV3Vel ~= "LinearVelocity" and S.strV3Vel ~= "AssemblyLinearVelocity" then S.strV3Vel = "Default" end
+    if S.strVel ~= "LinearVelocity" then S.strVel = "AssemblyLinearVelocity" end
+    if S.strCurve ~= "Near Fast" then S.strCurve = "Far Fast" end
+    if not (S.physCurve == "Constant" or S.physCurve == "Soft" or S.physCurve == "Near Fast") then S.physCurve = "Far Fast" end
+    S.physMaxSpeed = math.clamp(tonumber(S.physMaxSpeed) or 120, 20, 400)
     if S.detectMode ~= "Facing" and S.detectMode ~= "Raycast" then S.detectMode = "Facing" end
     if S.egoPivot == "Pivot + Pull" then S.egoPivot = "Pull + Pivot" elseif S.egoPivot == "Pivot" then S.egoPivot = "Pivot Only" end
     if S.egoPivot ~= "Pull + Pivot" and S.egoPivot ~= "Pivot Only" then S.egoPivot = "Off" end
     S.pivotRange = math.clamp(tonumber(S.pivotRange) or 1, 0.1, 2)
-    S.pivotWait = math.clamp(tonumber(S.pivotWait) or 1.5, 0.2, 3)
+    S.pivotIntensity = math.clamp(tonumber(S.pivotIntensity) or 100, 10, 100)
     for _, k in ipairs({"pivotX", "pivotY", "pivotZ"}) do S[k] = math.clamp(tonumber(S[k]) or 0, -4, 4) end
     S.pullStrength = math.clamp(math.floor((tonumber(S.pullStrength) or 35) + 0.5), 15, 100)
     S.raycastInterval = math.max(math.floor((tonumber(S.raycastInterval) or 2) + 0.5), 1)
@@ -803,7 +831,7 @@ local function setupLinearMotion(root, inert)
     pullCharAtt = att0
     pullLinearVel = lv
 
-    local useImpulse = S.vImpulse and S.mode ~= "Pull Force" and true or false -- Pull Force: la Y la lleva solo el constraint
+    local useImpulse = S.vImpulse and S.mode ~= "Pull Force" and S.mode ~= "Ego Physics" and true or false -- Pull Force: la Y la lleva solo el constraint
 
     -- Vertical Impulse: en cada paso de fisica del pull (PreSimulation) un ApplyImpulse hacia arriba hace tres cosas a la vez:
     --   1) frena la caida (la velocidad Y negativa vuelve a la que se mantiene)
@@ -1197,12 +1225,12 @@ end
 -- META UNICA: cuanto sube la meta sobre el nodo del objetivo. La usan la deteccion (Range / Stick Distance / Facing), el aim del pull, la
 -- comprobacion de llegada, el snap y el velocity 0: todos miden contra el mismo punto.
 --   Height Clearance + Land Height (siempre, aunque Land On Top este OFF) + la altura automatica de Land On Top (solo con Land On Top ON):
---   Strength V1 / V2 / V3 = encima de su torso, como Ego Dash Hub; Magnetic V1 / V2 = 2.5 studs sobre el torso (1.5 si apuntas a la cabeza).
+--   Strength V1 = encima de su torso, como Ego Dash Hub; Magnetic V1 / V2 = 2.5 studs sobre el torso (1.5 si apuntas a la cabeza).
 local function goalLift(targetModel, node)
     local lift = (tonumber(S.heightClearance) or 0) + (tonumber(S.landAdjust) or 0)
     if S.landOnTop then
         local okL, res = pcall(function()
-            if string.find(S.mode or "", "^Strength") then
+            if S.mode == "Strength V1" or S.mode == "Ego Physics" then
                 local rootP = getRoot()
                 local torso = (targetModel and (targetModel:FindFirstChild("UpperTorso") or targetModel:FindFirstChild("Torso")
                     or targetModel:FindFirstChild("HumanoidRootPart"))) or node
@@ -2260,7 +2288,17 @@ function Move.pivotHit(st, pos, aim)
     return x * x + z * z <= range * range and math.abs(rel.Y) <= 8
 end
 
--- PivotTo a la meta + tu desplazamiento (derecha / arriba / delante DEL OBJETIVO) y quieto ahi
+-- cancela el dash: el guardado y cualquier otro mover del root que no sea el del pull
+function Move.killDash(r)
+    if dashVelocity and dashVelocity.Parent then pcall(function() dashVelocity:Destroy() end) end
+    dashVelocity = nil
+    for _, v in ipairs(r:GetChildren()) do
+        if v.Name ~= "EgoPullLinearVelocity" and (v:IsA("BodyVelocity") or v:IsA("LinearVelocity")) then pcall(function() v:Destroy() end) end
+    end
+end
+
+-- PivotTo a la meta + tu desplazamiento (derecha / arriba / delante DEL OBJETIVO) y quieto ahi.
+-- Siempre cancela el dash y pone la velocidad a 0. Pivot Intensity = que parte del camino hasta ese punto recorre.
 function Move.doPivot(r, aim, part, targetModel)
     local body = (targetModel and targetModel:FindFirstChild("HumanoidRootPart")) or part
     local look = body.CFrame.LookVector
@@ -2268,15 +2306,25 @@ function Move.doPivot(r, aim, part, targetModel)
     front = front.Magnitude > 0.001 and front.Unit or Vector3.new(0, 0, -1)
     local right = Vector3.new(-front.Z, 0, front.X)
     local point = aim + right * (tonumber(S.pivotX) or 0) + Vector3.new(0, tonumber(S.pivotY) or 0, 0) + front * (tonumber(S.pivotZ) or 0)
-    if dashVelocity and dashVelocity.Parent then pcall(function() dashVelocity:Destroy() end) end -- que el dash no te arrastre fuera
-    dashVelocity = nil
-    snapRootTo(r, point)
+    Move.killDash(r)
+    local k = math.clamp((tonumber(S.pivotIntensity) or 100) / 100, 0.1, 1)
+    snapRootTo(r, r.Position:Lerp(point, k))
     r.AssemblyLinearVelocity = Vector3.zero
     r.AssemblyAngularVelocity = Vector3.zero
 end
 
 local function startPull(part)
     local DC = Move.dash
+    -- Ego Physics: si el modulo aun no ha bajado, no se empieza un pull a medias
+    local physMod = nil
+    if S.mode == "Ego Physics" and S.egoPivot ~= "Pivot Only" then
+        physMod = Move.physMod and Move.physMod.get()
+        if not physMod then
+            if Move.physMod then Move.physMod.sync() end
+            Move.notify("Ego Physics", "Module is still loading", {Kind = "warn", Duration = 2})
+            return
+        end
+    end
     stopPull(false)
     Dbg.pullStart, Dbg.log = os.clock(), {}
     Ghost.start()
@@ -2285,10 +2333,10 @@ local function startPull(part)
 
     local targetModel = part:FindFirstAncestorOfClass("Model")
     Move.endLock() -- un pull nuevo suelta el lock (como en Ego Dash Hub)
-    local pivotOnly = S.egoPivot == "Pivot Only" -- sin pull: no se toca tu velocidad ni el dash, solo se espera el rango
+    local pivotOnly = S.egoPivot == "Pivot Only" -- sin pull: PivotTo directo (en automatico, cuando Facing detecta dentro de la ventana)
     local pivotAfter = S.egoPivot == "Pull + Pivot" -- corre el pull elegido y el pivot entra al llegar al rango
     -- Frog Jump: la ventana cubre el pull y luego Frog Window segundos mas (se alarga al terminar el pull)
-    Move.frogStart(pivotOnly and S.pivotWait or S.pullDuration)
+    Move.frogStart(pivotOnly and 0 or S.pullDuration)
     if not pivotOnly then createPullPlatform(root, targetModel, part) end
     applyNoclipForModel(targetModel)
 
@@ -2334,79 +2382,66 @@ local function startPull(part)
     end
 
     if pivotOnly then
-        local st, began = {}, os.clock()
-        local conn
-        local function watchRange()
-            local r = getRoot()
-            if not alive or not r or not part.Parent or os.clock() - began > S.pivotWait then
-                stopPull(true)
-                return true
-            end
-            local aim = nodePos(part) + clearanceOffset
-            if S.pingComp then
-                local off = compensatedPos(part) + clearanceOffset - aim
-                if off.Magnitude > 2 then off = off.Unit * 2 end
-                aim += off
-            end
-            if Move.pivotHit(st, r.Position, aim) then
-                Move.doPivot(r, aim, part, targetModel)
-                Move.pullEnded(targetModel)
-                stopPull(true)
-                return true
-            end
-            return false
+        local aim = nodePos(part) + clearanceOffset
+        if S.pingComp then
+            local off = compensatedPos(part) + clearanceOffset - aim
+            if off.Magnitude > 2 then off = off.Unit * 2 end
+            aim += off
         end
-        if watchRange() then return end -- ya estabas en rango
-        conn = RunService.Heartbeat:Connect(watchRange)
-        pullConn = conn -- stopPull (cancelar dash, otro pull, morir...) corta la espera
-        Move.pulse(true)
+        Move.doPivot(root, aim, part, targetModel)
+        Move.pullEnded(targetModel)
+        stopPull(true)
         return
     end
     setHorizontalVelocityZero(root)
 
     -- Mode (se fija al empezar el pull). Solo cambia COMO se aplica la velocidad y de DONDE sale su valor; la direccion (IK), el frenado
     -- (stepped decay), el snap, Inertia, Zero Velocity... son los mismos en los tres.
-    local useStrength = string.find(S.mode or "", "^Strength") ~= nil -- Strength V1 / V2 / V3
-    local distLaw = (S.mode == "Strength V2" and 2) or (S.mode == "Strength V3" and 3) or nil -- ley de velocidad segun la distancia (V2 / V3)
-    -- Strength V2 / V3 pueden usar el constraint LinearVelocity en vez de escribir AssemblyLinearVelocity (strV2Vel / strV3Vel)
-    local useConstraint = (S.mode == "Strength V2" and S.strV2Vel == "LinearVelocity") or (S.mode == "Strength V3" and S.strV3Vel == "LinearVelocity")
-    local useDirect = (S.mode == "Magnetic V1") or (useStrength and not useConstraint) -- true = AssemblyLinearVelocity, false = LinearVelocity
+    local useStrength = S.mode == "Strength V1"
+    -- Strength V1 puede usar el constraint LinearVelocity en vez de escribir AssemblyLinearVelocity (strVel)
+    local useConstraint = useStrength and S.strVel == "LinearVelocity"
+    local useDirect = physMod ~= nil or (S.mode == "Magnetic V1") or (useStrength and not useConstraint) -- true = AssemblyLinearVelocity, false = LinearVelocity
     local useForce = S.mode == "Pull Force" -- LinearVelocity en los 3 ejes
     local pfGain = math.clamp(tonumber(S.pfGain) or 15, 5, 40)
     local fixedMode = useStrength and S.fixedGoal and true or false -- Fixed Goal: la meta se fija en el primer frame
     local fixedAim = nil
     local lv = setupLinearMotion(root, useDirect)
     if not lv then return end
+    if physMod then Move.killDash(root) end -- la fisica propia necesita ser la unica que mueve
+    local phys = nil -- sesion de Ego Physics de este pull
 
     local duration = S.pullDuration
+    local timeLimit = duration -- Ego Physics puede alargarlo (Max Speed)
     local strength = math.clamp(math.floor((tonumber(S.pullStrength) or 35) + 0.5), 15, 100)
 
     -- Velocidad base: Magnetic V1 / V2 = Pull Speed; Strength V1 = Pull Strength (15-100).
     local baseSpeed = useStrength and strength or math.max(tonumber(S.pullSpeed) or 160, 1)
     local maxSpeed = baseSpeed -- velocidad de referencia del pull (Inertia y Natural Pull parten de ella)
 
-    -- STRENGTH V2 / V3: la velocidad cambia con la distancia horizontal que queda respecto a la de salida (x = 1 lejos, 0 encima del objetivo).
-    --   V2 (rapido lejos, lento cerca): factor = (1 - I) + 2*I*x      V3 (lento lejos, rapido cerca): factor = (1 + I) - 2*I*x
-    --   I = Distance Intensity; velocidad = Pull Strength x factor, siempre entre Min Speed y Max Speed. Con I = 0 es constante (como Strength V1).
+    -- STRENGTH V1, velocidad segun la distancia horizontal que queda respecto a la de salida (x = 1 lejos, 0 encima del objetivo).
+    --   Far Fast:  factor = (1 - I) + 2*I*x      Near Fast: factor = (1 + I) - 2*I*x
+    --   I = Distance Intensity; velocidad = Pull Strength x factor, siempre entre Min Speed y Max Speed.
+    --   Con I = 0 (y Speed Mode = Intensity) no hay ley: velocidad constante con Deceleration / Smooth.
     local dI = math.clamp((tonumber(S.strDistIntensity) or 60) / 100, 0, 1)
     local minS = math.clamp(tonumber(S.strMinSpeed) or 8, 1, 200)
     local maxS = math.clamp(tonumber(S.strMaxSpeed) or 120, 5, 400)
     if minS > maxS then minS = maxS end
     local startDistRef = nil -- distancia al empezar (referencia de la ley)
-    local strVel = (distLaw == 2) and S.strV2Vel or S.strV3Vel
-    local nearFar = distLaw ~= nil and S.strSpeedMode == "Near / Far" and strVel ~= "Default" -- Default ignora Near / Far
+    local nearFar = useStrength and S.strSpeedMode == "Near / Far"
+    local distLaw = useStrength and (nearFar or dI > 0)
+    local farFast = S.strCurve ~= "Near Fast"
     local nearS, farS = 0, 0
     if nearFar then
-        nearS = math.clamp(tonumber((distLaw == 2) and S.strV2Near or S.strV3Near) or 35, 5, 250)
-        farS = math.clamp(tonumber((distLaw == 2) and S.strV2Far or S.strV3Far) or 35, 5, 250)
+        nearS = math.clamp(tonumber(S.strNear) or 15, 5, 250)
+        farS = math.clamp(tonumber(S.strFar) or 55, 5, 250)
         maxSpeed = math.max(nearS, farS) -- referencia para Flow / Natural Pull / Inertia
     end
-    local speedsUp = (nearFar and nearS > farS) or (not nearFar and distLaw == 3) -- acelera al acercarse
+    local speedsUp = (nearFar and nearS > farS) or (not nearFar and distLaw and not farFast) -- acelera al acercarse
     local function lawSpeed(d)
         local x = 1
         if d and startDistRef then x = math.clamp(d / math.max(startDistRef, 2), 0, 1) end
         if nearFar then return nearS + (farS - nearS) * x end
-        local f = (distLaw == 2) and ((1 - dI) + 2 * dI * x) or ((1 + dI) - 2 * dI * x)
+        local f = farFast and ((1 - dI) + 2 * dI * x) or ((1 + dI) - 2 * dI * x)
         return math.clamp(baseSpeed * f, minS, maxS)
     end
 
@@ -2456,7 +2491,7 @@ local function startPull(part)
     local startDist = nil -- distancia horizontal al empezar el pull
     local lastVel = Vector3.zero -- ultima velocidad X/Z aplicada (Smooth Velocity To 0 baja desde ella)
     local ramp = nil -- {t0, T, v0, conn}: bajada suave de la velocidad al terminar el pull
-    local lastH = nil -- distancia horizontal del frame anterior (la usa la ley de velocidad de Strength V2 / V3 antes de resolver el IK)
+    local lastH = nil -- distancia horizontal del frame anterior (la usa la ley de velocidad de Strength V1 antes de resolver el IK)
     local lastSpeed = nil -- velocidad horizontal que se aplico el frame anterior (la usa el IK para calcular el tiempo de contacto)
     local flowDir, flowSpeed = nil, 0 -- Flow: direccion y velocidad suavizadas
     local natVel = nil -- Natural Pull: velocidad X/Z que se aplica de verdad (aceleracion limitada)
@@ -2778,7 +2813,7 @@ local function startPull(part)
     local function step(dt)
         if finishingZeroVel then return end
         local r = getRoot()
-        if not r or not part or not part.Parent or (os.clock() - t0) >= duration then
+        if not r or not part or not part.Parent or (os.clock() - t0) >= timeLimit then
             finish()
             return
         end
@@ -2812,6 +2847,30 @@ local function startPull(part)
             return
         end
 
+        -- EGO PHYSICS: la velocidad (X, Y y Z) sale entera del modulo; no pasa por IK, perfiles, Flow, Magnet Blend ni Natural Pull
+        if physMod then
+            if not phys then
+                phys = physMod.new({pos = r.Position, goal = aim, duration = duration})
+                timeLimit = phys.limit + 0.1
+            end
+            if dashVelocity and dashVelocity.Parent then Move.killDash(r) end
+            local gv = Vector3.zero
+            if S.predictTarget then
+                gv = targetFlatVel(part) + Vector3.new(0, math.clamp(PingPred.estVel(part).Y, -50, 50), 0)
+            end
+            local done, v = phys:step(fdt, r.Position, aim, gv)
+            if done then
+                r.AssemblyLinearVelocity = Vector3.zero
+                lastVel = Vector3.zero
+                if S.physReport then Move.notify("Ego Physics", phys:report(), {Duration = 3}) end
+                if S.instantStop then instantEnd() else finish() end
+                return
+            end
+            r.AssemblyLinearVelocity = v
+            lastVel = Vector3.new(v.X, 0, v.Z)
+            return
+        end
+
         -- IK: direccion hacia el punto de contacto (Predict Target = intercepcion; apagado = apunta a donde esta ahora). La direccion gira con slerp.
         -- El tiempo de contacto se calcula con la velocidad que de verdad llevas (la del frame anterior, tras Smooth / Flow / Natural Pull / Blend)
         -- y no con la teorica: asi el punto de contacto es el real (en las pruebas el error final baja de 0.47 a 0.05 studs sin Smooth / Natural).
@@ -2827,7 +2886,7 @@ local function startPull(part)
 
         -- Smooth: mezcla el perfil lineal con una curva suave (Curve). 0% = perfil lineal
         local smoothI = S.smooth and math.clamp((S.smoothAmount or 0) / 100, 0, 1) or 0
-        -- Strength V2 / V3: la ley de la distancia sustituye a Deceleration / Smooth (si no, se anularian entre si)
+        -- Strength V1: la ley de la distancia sustituye a Deceleration / Smooth (si no, se anularian entre si)
         local speed = distLaw and (lawSpeed(hDist) * brk) or (sp0 * profile(hDist, startDist, smoothI, elapsed))
         if useStrength and S.smoothEnd and not pivotAfter then speed = speed * smoothEndScale(elapsed, hDist) end
         if useForce then -- proporcional a lo que falta (tope Pull Speed), nunca mas lento que el objetivo
@@ -2937,7 +2996,7 @@ local function startPull(part)
     local okSig, stepSignal = pcall(function() return RunService.PreSimulation end)
     if not okSig or not stepSignal then stepSignal = RunService.Heartbeat end
 
-    step(1 / 60)
+    if not physMod then step(1 / 60) end -- Ego Physics cuenta el tiempo solo con pasos de fisica reales
     if finishingZeroVel or not pullLinearVel then return end
     pullConn = stepSignal:Connect(step)
     Move.pulse(true)
@@ -2977,15 +3036,6 @@ local function doTPAndStick()
     local initialPos = getTargetPosition(lockedTarget)
     if not initialPos or (root.Position - initialPos).Magnitude > S.range then return end
 
-    if S.egoPivot == "Pivot Only" then
-        local part = getTargetNode(lockedTarget)
-        if part then
-            lastPull = os.clock()
-            startPull(part)
-        end
-        return
-    end
-
     isChecking = true
     Detect.reset() -- ventana nueva: el primer frame lanza el rayo (Raycast) sin esperar al intervalo
     local dashStartTime = os.clock()
@@ -3005,7 +3055,10 @@ local function doTPAndStick()
             if not currentPos then return end
 
             if (r.Position - currentPos).Magnitude <= S.stickDistance then
-                if detectPull(lockedTarget) then
+                -- Pivot Only siempre usa Facing; los pulls usan el Detection Mode elegido
+                local found
+                if S.egoPivot == "Pivot Only" then found = isFacingTarget(lockedTarget) else found = detectPull(lockedTarget) end
+                if found then
                     stopCheck()
                     lastPull = os.clock()
 
@@ -3151,6 +3204,7 @@ local H = win.Helpers
 local function notify(title, msg, opts)
     if alive then win:Notify(title, msg, opts) end
 end
+Move.notify = notify -- startPull se define antes que notify
 
 -- ---------------------------------------------------------------------
 -- MANUAL FLOATING PULL CIRCLE (funciona aunque S.enabled este apagado)
@@ -3671,6 +3725,12 @@ local HitboxMod = Remote.make({
     files = {"Hitbox.lua"},
     wanted = function() return S.hitbox or S.hbxOn end,
 })
+-- EgoPhysics.lua: fisica propia del modo "Ego Physics". Va en Move para que startPull (definido antes) lo vea
+Move.physMod = Remote.make({
+    label = "Ego Physics", api = 1, minSize = 1500,
+    files = {"EgoPhysics.lua"},
+    wanted = function() return S.mode == "Ego Physics" end,
+})
 -- Cosmetics.lua: Headless / Korblox. Se descarga al arrancar si ya estaban encendidos o en cuanto enciendes uno
 local Cosmetics = Remote.make({
     label = "Cosmetics", api = 1, minSize = 500,
@@ -3708,6 +3768,7 @@ local function refreshAll()
     for _, fn in ipairs(Fonts.rowRefreshers) do fn() end
     applyManualPullStyle()
     Move.applyFunStyle()
+    Move.physMod.sync() -- un preset puede haber cambiado el modo
     updateStatus()
 end
 
@@ -3759,6 +3820,7 @@ local function unload()
     pcall(AutoDash.stop)
     pcall(AbsoluteSync.stop)
     pcall(HitboxMod.stop)
+    pcall(Move.physMod.stop)
     pcall(ClonesMod.stop)
     pcall(Move.editor.stop)
     pcall(Move.unload)
@@ -3843,8 +3905,8 @@ tabMain:Build({
         notify("Prismatic Hub", v and "Pull module active" or "Pull module standby")
     end),
     tog("Dash Cancel", "dashCancel"),
-    desc(pick("Mode", "mode", {"Magnetic V1", "Magnetic V2", "Strength V1", "Strength V2", "Strength V3", "Pull Force"}, function(v) notify("Mode", "Movement set to " .. v) end),
-        "Magnetic V1 = AssemblyLinearVelocity each frame (direct), at Pull Speed. Magnetic V2 = a LinearVelocity constraint (firmer), at Pull Speed. Strength V1 = Ego Dash Hub style: its own speed, Pull Strength (15-100), with Smooth End. Strength V2 = fast when the target is far, slower as it gets close. Strength V3 = slow when far, faster as it gets close. All aim with IK."),
+    desc(pick("Mode", "mode", {"Magnetic V1", "Magnetic V2", "Strength V1", "Pull Force", "Ego Physics"}, function(v) Move.physMod.sync() notify("Mode", "Movement set to " .. v) end),
+        "Magnetic V1 = AssemblyLinearVelocity each frame (direct), at Pull Speed. Magnetic V2 = a LinearVelocity constraint (firmer), at Pull Speed. Strength V1 = Ego Dash Hub style: its own speed, Pull Strength (15-100), with Smooth End; Speed Curve sets how its speed changes with the distance. All aim with IK."),
     {Type = "Info", Height = 92, Text = "<b>IK</b> solves, every frame and in closed form, the direction that lands you on the target's predicted position, turns it with slerp at a limited rate and never lets your speed go past the distance that is left. <b>Braking</b> (off by default) adds the dash's stepped decay: x0.95 every 1/60 s."},
 
     {Type = "Section", Title = "Magnetic V1"},
@@ -3855,14 +3917,14 @@ tabMain:Build({
     {Type = "Section", Title = "Magnetic V2"},
     {Type = "Info", Height = 58, Text = "A <b>LinearVelocity</b> constraint (firmer than V1), at <b>Pull Speed</b>. Direction by IK."},
     desc(pick("Max Force", "maxForceType", {"Smooth", "Default", "Aggressive", "Extreme", "Infinite", "Dash"}),
-        "Force limit of the pull constraint on X, Y and Z (LinearVelocity: Magnetic V2, Pull Force, and Strength V2 / V3 if set to it). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."),
+        "Force limit of the pull constraint on X, Y and Z (LinearVelocity: Magnetic V2, Pull Force, and Strength V1 if set to it). Smooth 1e5, Default 1e6, Aggressive 1e7, Extreme 1e8, Infinite = no limit, Dash = the game's own dash limit. Y holds your height and lets go while you rise (jumps)."),
     desc(sld("Max Force Multiplier", "maxForceMult", 0.5, 10, 0.5, function(v) return string.format("x%g", v) end), "Multiplies the Max Force type. Default x2 = 2e6. Infinite ignores it."),
 
     {Type = "Section", Title = "Ego Pivot"},
     desc(pick("Ego Pivot", "egoPivot", {"Off", "Pull + Pivot", "Pivot Only"}),
-        "PivotTo onto the target, only once you are inside Pivot Range. Pull + Pivot = your selected pull runs first, then the pivot. Pivot Only = no pull: it waits until you get close, then pivots."),
-    desc(sld("Pivot Range", "pivotRange", 0.1, 2, 0.1, studs), "Horizontal distance to the pull goal that triggers the pivot."),
-    desc(sld("Pivot Wait", "pivotWait", 0.2, 3, 0.1, secs), "Pivot Only: how long it waits for you to get inside the range."),
+        "PivotTo onto the target; it always cancels the dash and zeroes your velocity. Pull + Pivot = your selected pull runs first and pivots inside Pivot Range. Pivot Only = no pull: it pivots as soon as Facing detects the target between Window Start and Window End."),
+    desc(sld("Pivot Range", "pivotRange", 0.1, 2, 0.1, studs), "Pull + Pivot only. Horizontal distance to the pull goal that triggers the pivot."),
+    desc(sld("Pivot Intensity", "pivotIntensity", 10, 100, 5, pct), "How much of the way to the pivot point the PivotTo moves you. 100% = exactly onto it."),
     {Type = "Button", Title = "Pivot Editor 3D", Desc = "Choose where the pivot puts you: body, grid and a circle you move in 3D.", Label = "OPEN", Callback = function()
         Move.editorState.want = true
         Move.editor.sync()
@@ -3871,33 +3933,30 @@ tabMain:Build({
     {Type = "Section", Title = "Strength V1"},
     {Type = "Info", Height = 58, Text = "<b>Ego Dash Hub</b> pull: its own speed, <b>Pull Strength</b>, written in AssemblyLinearVelocity (X/Z, Y stays free). Direction by IK."},
     desc(sld("Pull Strength", "pullStrength", 15, 100, 1, function(v) return tostring(math.floor(v + 0.5)) end),
-        "Strength V1 / V2 / V3. Their pull speed in studs/s (15 to 100, steps of 1). V2 and V3 scale it with the distance."),
+        "Strength V1 pull speed in studs/s (15 to 100, steps of 1). Distance Intensity scales it with the distance."),
+    desc(pick("Speed Curve", "strCurve", {"Far Fast", "Near Fast"}),
+        "Far Fast = fast when the target is far, slow when close. Near Fast = slow when far, fast when close. Only with Speed Mode = Intensity."),
+    desc(pick("Speed Mode", "strSpeedMode", {"Intensity", "Near / Far"}),
+        "Intensity = Pull Strength scaled by Distance Intensity, between Min and Max Speed. Near / Far = you set the far and near speed yourself."),
+    desc(sld("Distance Intensity", "strDistIntensity", 0, 100, 5, pct), "How much the distance changes the speed. 0% = constant speed, using Deceleration / Smooth."),
+    desc(sld("Min Speed", "strMinSpeed", 1, 60, 1, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end), "Slowest the pull can go, so it never crawls."),
+    desc(sld("Max Speed", "strMaxSpeed", 20, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end), "Fastest the pull can go, so it never gets too violent."),
+    desc(sld("Far Speed", "strFar", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
+        "Speed when the pull starts, far from the target. Only with Speed Mode = Near / Far."),
+    desc(sld("Near Speed", "strNear", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
+        "Speed as you reach the target. Only with Speed Mode = Near / Far."),
+    desc(pick("Strength Velocity", "strVel", {"AssemblyLinearVelocity", "LinearVelocity"}),
+        "AssemblyLinearVelocity = written every frame, Y stays free. LinearVelocity = constraint (firmer), uses Max Force and holds your height."),
     desc(tog("Fixed Goal", "fixedGoal"), "Strength modes only. Ego Dash Hub style: the point you are pulled to is fixed when the pull starts (no chasing, no IK lead). Off = it follows the target. With no initial teleport, a moving target can end up far from the fixed point."),
     desc(tog("Smooth End", "smoothEnd"), "Strength modes only. Removes the shake at the end of the pull: the speed eases to zero over the last part of Pull Duration and softens within 1 stud of the target. Off = raw ending."),
 
-    {Type = "Section", Title = "Strength V2 / V3"},
-    desc(pick("Speed Mode", "strSpeedMode", {"Intensity", "Near / Far"}),
-        "Intensity = Pull Strength scaled by Distance Intensity, between Min and Max Speed. Near / Far = you set the far and near speed of V2 and V3 yourself."),
-    {Type = "Info", Height = 104, Text = "<b>Strength V2</b>: starts fast when the target is far and slows down as it gets close. <b>Strength V3</b>: starts slow and speeds up as it gets close. Speed intensity = <b>Pull Strength</b>; how much the distance matters = <b>Distance Intensity</b>. Both replace Deceleration / Smooth, and V3 skips Natural Pull's arrival limit."},
-    desc(sld("Distance Intensity", "strDistIntensity", 0, 100, 5, pct), "How much the distance changes the speed. 0% = constant (like Strength V1). 100% = from the slowest limit to double the Pull Strength. V2: faster when far. V3: faster when close."),
-    desc(sld("Min Speed", "strMinSpeed", 1, 60, 1, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end), "Slowest the pull can go, so it never crawls."),
-    desc(sld("Max Speed", "strMaxSpeed", 20, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end), "Fastest the pull can go, so it never gets too violent. V3 needs enough Pull Duration or Pull Strength to arrive."),
-
-    {Type = "Section", Title = "Strength V2"},
-    desc(pick("V2 Velocity", "strV2Vel", {"Default", "AssemblyLinearVelocity", "LinearVelocity"}),
-        "How Strength V2 applies its speed. Default = the original Strength (ignores Near / Far). AssemblyLinearVelocity = written every frame, Y stays free. LinearVelocity = constraint (firmer), uses Max Force and holds your height."),
-    desc(sld("V2 Far Speed", "strV2Far", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
-        "Speed when the pull starts, far from the target. Only with Speed Mode = Near / Far."),
-    desc(sld("V2 Near Speed", "strV2Near", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
-        "Speed as you reach the target. Only with Speed Mode = Near / Far."),
-
-    {Type = "Section", Title = "Strength V3"},
-    desc(pick("V3 Velocity", "strV3Vel", {"Default", "AssemblyLinearVelocity", "LinearVelocity"}),
-        "How Strength V3 applies its speed. Default = the original Strength (ignores Near / Far). AssemblyLinearVelocity = written every frame, Y stays free. LinearVelocity = constraint (firmer), uses Max Force and holds your height."),
-    desc(sld("V3 Far Speed", "strV3Far", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
-        "Speed when the pull starts, far from the target. Only with Speed Mode = Near / Far."),
-    desc(sld("V3 Near Speed", "strV3Near", 5, 250, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
-        "Speed as you reach the target. Only with Speed Mode = Near / Far."),
+    {Type = "Section", Title = "Ego Physics"},
+    {Type = "Info", Height = 76, Text = "Own 3D physics: each frame covers the share of the <b>remaining</b> distance the curve asks for. Uses <b>Pull Duration</b>; ignores Deceleration, Smooth, Flow, Blend and Natural Pull."},
+    desc(pick("Physics Curve", "physCurve", {"Far Fast", "Constant", "Soft", "Near Fast"}),
+        "Far Fast = fast start, soft arrival. Constant = same speed. Soft = eases in and out. Near Fast = slow start, hits fast."),
+    desc(sld("Physics Max Speed", "physMaxSpeed", 20, 400, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
+        "Speed limit. If the curve needs more, the pull takes longer instead of being clipped."),
+    desc(tog("Physics Report", "physReport"), "After each pull: average and maximum error between the command and your real position, and the final distance."),
 
     {Type = "Section", Title = "Pull Force"},
     {Type = "Info", Height = 76, Text = "A <b>LinearVelocity</b> on X, Y and Z: it never lets go of your height. Uses <b>Pull Speed</b> and <b>Max Force</b>."},
@@ -4486,7 +4545,7 @@ do
         "deceleration", "smooth", "smoothAmount", "flow", "natural", "naturalAmount", "magnetBlend", "magnetSmooth",
         "inertia", "inertiaAmount", "inertiaTime", "maxForceType", "maxForceMult", "instantStop",
         "detectMode", "raycastInterval",
-        "strSpeedMode", "strV2Vel", "strV3Vel", "strV2Far", "strV2Near", "strV3Far", "strV3Near", "pfGain",
+        "strCurve", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strSpeedMode", "strVel", "strFar", "strNear", "pfGain", "physCurve", "physMaxSpeed",
     }
     -- de fabrica; si guardas uno (mantener pulsado el chip) se usa tu version
     local FACTORY = {
@@ -4689,3 +4748,4 @@ task.spawn(AutoDash.sync)
 task.spawn(AbsoluteSync.sync) -- Absolute Sync: carga al arrancar y avisa "Absolute Sync Loaded"
 task.spawn(ClonesMod.sync)    -- Visual Clones: solo se descarga si estaba encendido
 task.spawn(HitboxMod.sync)    -- Hitbox: carga al arrancar
+task.spawn(Move.physMod.sync) -- Ego Physics: solo baja si es el modo guardado
