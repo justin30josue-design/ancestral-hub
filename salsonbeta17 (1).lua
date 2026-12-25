@@ -58,9 +58,11 @@
     beta42: EGO PIVOT (Combat > Pull): PivotTo solo al llegar al Pivot Range (0.1 - 2 studs). Off (por defecto) / Pull + Pivot (corre el pull que
             elegiste y al entrar en rango hace el pivot) / Pivot Only (sin pull: espera hasta Pivot Wait a que te acerques). Editor 3D del punto
             del pivot en PivotEditor.lua (modulo bajo demanda)
+    beta43: INTERFAZ NUEVA: NeverloseUI.lua (widgets de Neverlose Reloaded + tactil) sustituye a EgoUI. Deslizar para bajar en paginas y menu,
+            mantener el dedo sobre una fila muestra su descripcion, los sliders se mueven arrastrando de lado
 
     Original logic: Astral (@lanzintherandom)  |  Made by Ego
-    UI: EgoUI (loaded from GitHub, cached on disk)
+    UI: NeverloseUI (loaded from GitHub)
 
     Keys (rebindable in Settings):
       H           show / hide panel
@@ -534,13 +536,13 @@ local function loadLib(file, cacheName, isValid)
     return nil, lastErr
 end
 
-local UI, uiErr = loadLib("EgoUI.lua", "EgoUI_cache.lua", function(lib)
-    return lib.CreateWindow ~= nil and lib.CheckAPI ~= nil and lib:CheckAPI(1)
+local UI, uiErr = loadLib("NeverloseUI.lua", "NeverloseUI_cache.lua", function(lib)
+    return lib.Name == "NeverloseUI" and lib:CheckAPI(1)
 end)
 if not UI then
-    warn("[Prismatic Hub] EgoUI failed to load: " .. tostring(uiErr))
+    warn("[Prismatic Hub] NeverloseUI failed to load: " .. tostring(uiErr))
     pcall(function()
-        StarterGui:SetCore("SendNotification", {Title = "Prismatic Hub", Text = "EgoUI failed to load (see console)", Duration = 6})
+        StarterGui:SetCore("SendNotification", {Title = "Prismatic Hub", Text = "NeverloseUI failed to load (see console)", Duration = 6})
     end)
     do return end
 end
@@ -3133,7 +3135,7 @@ Fonts.rescan = function() end
 Fonts.restart = function() return "Turn on Enable Fonts first" end
 
 -- =====================================================================
--- UI (EgoUI): ventana, boton PULL flotante, estado, paginas
+-- UI (NeverloseUI): ventana, boton PULL flotante, estado, paginas
 -- =====================================================================
 local win = UI:CreateWindow({
     Name = "PrismaticHub", Title = "PRISMATIC HUB",
@@ -4262,17 +4264,13 @@ local function fontRow(entry)
         h.round(dot, 5)
         h.bind(dot, "BackgroundColor3", "accent")
 
-        local btn = h.create("TextButton", {
-            BackgroundTransparency = 1, Text = "", Size = UDim2.fromScale(1, 1), AutoButtonColor = false,
-        }, row)
-
         local function refresh()
             dot.Visible = (S.fontsEnabled and Fonts.active and Fonts.current == entry.id) and true or false
         end
         refresh()
         Fonts.rowRefreshers[#Fonts.rowRefreshers + 1] = refresh
 
-        btn.MouseButton1Click:Connect(function()
+        h.click(row, function()
             S.fontSelected = entry.id
             S.fontsEnabled = true
             Fonts.applyCurrent(true)
@@ -4414,6 +4412,7 @@ tabSettings:Build({
     {Type = "Section", Title = "Language"},
     desc(pick("Language", "language", {"English", "Spanish"}, function()
         I18N.apply()
+        win:Refresh() -- los textos de la interfaz se vuelven a escribir en el idioma elegido
         notify("Language", "Language changed")
     end), "Interface language."),
 
@@ -4609,12 +4608,13 @@ do
     end
 end
 
+win:Finish() -- ya estan todas las pestanas: coloca las cajas y muestra la ventana
 I18N.start()
 
 
 -- =====================================================================
 -- BACKGROUND NPC CACHE + INPUT: arrastre/click del circulo, keybinds
--- (el arrastre de la ventana y de los sliders ya lo maneja EgoUI)
+-- (el arrastre de la ventana y de los sliders ya lo maneja NeverloseUI)
 -- =====================================================================
 task.spawn(function()
     while alive do
