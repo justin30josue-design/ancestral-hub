@@ -63,6 +63,7 @@
     beta44: Strength V2 / V3 se unen en Strength V1: Speed Curve (Far Fast por defecto = rapido lejos y lento cerca / Near Fast). PIVOT: Pivot Only usa la
             deteccion Facing dentro de Window Start - Window End (se quita Pivot Wait), el PivotTo siempre cancela el dash y pone la velocidad a 0, y entra Pivot Intensity
     beta45: EGO PHYSICS (EgoPhysics.lua): modo de pull con fisica propia en 3D, curvas, Max Speed y reporte de correlacion
+    beta46: EGO PHYSICS: pegado al llegar (velocidad del enemigo 1-100%), curvas Expo / Sine y Arc Height
 
     Original logic: Astral (@lanzintherandom)  |  Made by Ego
     UI: NeverloseUI (loaded from GitHub)
@@ -286,7 +287,9 @@ local S = {
     -- strVel = como se aplica la velocidad de Strength V1
     strVel = "AssemblyLinearVelocity",
     -- Ego Physics (EgoPhysics.lua): curva del recorrido, tope de velocidad y aviso con el error real al terminar
-    physCurve = "Far Fast", physMaxSpeed = 120, physReport = true,
+    physCurve = "Far Fast", physMaxSpeed = 120, physReport = true, physArc = 0,
+    -- pegado: "Off" | "Timed" | "Always"; al llegar a physStickAt studs suma physEnemyPct % de la velocidad del enemigo
+    physStick = "Off", physStickAt = 0.5, physStickTime = 1, physEnemyPct = 100, physCorrect = 25, physBreak = 10,
     -- Pull Force: LinearVelocity en X, Y y Z (nunca suelta la Y). Usa Pull Speed y Max Force. pfGain = lo seco que frena al llegar.
     pfGain = 15,
     autoBlock = false, abM1 = true, abDash = true, abPunches = true, abWhirlwind = true, abCloth = true,
@@ -337,7 +340,7 @@ local PERSIST = {
     "fontsEnabled", "fontSelected", "fontSize", "predictTarget", "pingComp", "pingCompAmount", "platform", "platformY",
     "noclipMethod", "noclipAll", "noclipHead", "noclipTorso", "noclipRoot", "noclipArms", "noclipLegs", "noclipAccessories",
     "inertia", "inertiaAmount", "inertiaTime", "instantStop",
-    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "smoothZero", "smoothZeroAmount", "fixedGoal", "egoPivot", "pivotRange", "pivotIntensity", "pivotX", "pivotY", "pivotZ", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strCurve", "strSpeedMode", "strVel", "strFar", "strNear", "pfGain", "physCurve", "physMaxSpeed", "physReport",
+    "landOnTop", "landAdjust", "pullStrength", "sync", "smoothEnd", "brake", "deceleration", "smooth", "smoothAmount", "natural", "naturalAmount", "magnetBlend", "magnetSmooth", "flow", "curve", "maxForceType", "maxForceMult", "yDebug", "vImpulse", "vImpulsePower", "vImpulseLift", "snapZeroVel", "snapRange", "zeroVelMode", "smoothZero", "smoothZeroAmount", "fixedGoal", "egoPivot", "pivotRange", "pivotIntensity", "pivotX", "pivotY", "pivotZ", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strCurve", "strSpeedMode", "strVel", "strFar", "strNear", "pfGain", "physCurve", "physMaxSpeed", "physReport", "physArc", "physStick", "physStickAt", "physStickTime", "physEnemyPct", "physCorrect", "physBreak",
     "autoBlock", "abM1", "abDash", "abPunches", "abWhirlwind", "abCloth", "abFacing", "abAutoM1", "abRotate", "abRotateMethod", "abNetFlags",
     "frogJump", "frogWindow", "frogJumps", "frogPower",
     "lockOn", "lockDelay", "lockSpeed", "lockRange", "lockCancelOnMove", "lockKey",
@@ -477,7 +480,9 @@ do
     if S.strSpeedMode ~= "Near / Far" then S.strSpeedMode = "Intensity" end
     if S.strVel ~= "LinearVelocity" then S.strVel = "AssemblyLinearVelocity" end
     if S.strCurve ~= "Near Fast" then S.strCurve = "Far Fast" end
-    if not (S.physCurve == "Constant" or S.physCurve == "Soft" or S.physCurve == "Near Fast") then S.physCurve = "Far Fast" end
+    if not (S.physCurve == "Constant" or S.physCurve == "Soft" or S.physCurve == "Near Fast" or S.physCurve == "Expo" or S.physCurve == "Sine") then S.physCurve = "Far Fast" end
+    if S.physStick ~= "Timed" and S.physStick ~= "Always" then S.physStick = "Off" end
+    S.physEnemyPct = math.clamp(math.floor((tonumber(S.physEnemyPct) or 100) + 0.5), 1, 100)
     S.physMaxSpeed = math.clamp(tonumber(S.physMaxSpeed) or 120, 20, 400)
     if S.detectMode ~= "Facing" and S.detectMode ~= "Raycast" then S.detectMode = "Facing" end
     if S.egoPivot == "Pivot + Pull" then S.egoPivot = "Pull + Pivot" elseif S.egoPivot == "Pivot" then S.egoPivot = "Pivot Only" end
@@ -2810,11 +2815,21 @@ local function startPull(part)
         return k
     end
 
+    -- Fin del pegado: sin snap; conservas la altura y el control
+    local function release()
+        finishingZeroVel = true
+        if pullConn then pullConn:Disconnect() pullConn = nil end
+        local r0 = getRoot()
+        if r0 and not (dashVelocity and dashVelocity.Parent) then setHorizontalVelocityZero(r0) end
+        Move.pullEnded(targetModel)
+        stopPull(true)
+    end
+
     local function step(dt)
         if finishingZeroVel then return end
         local r = getRoot()
         if not r or not part or not part.Parent or (os.clock() - t0) >= timeLimit then
-            finish()
+            if phys and phys.sticking then release() else finish() end
             return
         end
 
@@ -2850,21 +2865,37 @@ local function startPull(part)
         -- EGO PHYSICS: la velocidad (X, Y y Z) sale entera del modulo; no pasa por IK, perfiles, Flow, Magnet Blend ni Natural Pull
         if physMod then
             if not phys then
-                phys = physMod.new({pos = r.Position, goal = aim, duration = duration})
+                phys = physMod.new({pos = r.Position, goal = aim, duration = duration, predict = S.predictTarget})
                 timeLimit = phys.limit + 0.1
             end
-            if dashVelocity and dashVelocity.Parent then Move.killDash(r) end
-            local gv = Vector3.zero
-            if S.predictTarget then
-                gv = targetFlatVel(part) + Vector3.new(0, math.clamp(PingPred.estVel(part).Y, -50, 50), 0)
+            local hum = r.Parent and r.Parent:FindFirstChildOfClass("Humanoid")
+            local walk = Vector3.zero
+            if phys.sticking then
+                -- se suelta si haces otro dash (o el juego mete un empuje), saltas o el enemigo muere
+                local th = targetModel and targetModel:FindFirstChildOfClass("Humanoid")
+                if (dashVelocity and dashVelocity.Parent) or (hum and hum.Jump) or (th and th.Health <= 0) then
+                    release()
+                    return
+                end
+                if hum then walk = hum.MoveDirection * hum.WalkSpeed end
+            elseif dashVelocity and dashVelocity.Parent then
+                Move.killDash(r)
             end
-            local done, v = phys:step(fdt, r.Position, aim, gv)
+            local gv = targetFlatVel(part) + Vector3.new(0, math.clamp(PingPred.estVel(part).Y, -50, 50), 0)
+            local was = phys.sticking
+            local done, v = phys:step(fdt, r.Position, aim, gv, walk)
             if done then
+                if was or phys.sticking then release() return end
                 r.AssemblyLinearVelocity = Vector3.zero
                 lastVel = Vector3.zero
                 if S.physReport then Move.notify("Ego Physics", phys:report(), {Duration = 3}) end
                 if S.instantStop then instantEnd() else finish() end
                 return
+            end
+            if phys.sticking and not was then
+                timeLimit = math.huge -- desde aqui manda el modulo (Stick Time / Break Distance)
+                clearPullPlatform()
+                if S.physReport then Move.notify("Ego Physics", phys:report(), {Duration = 3}) end
             end
             r.AssemblyLinearVelocity = v
             lastVel = Vector3.new(v.X, 0, v.Z)
@@ -3952,11 +3983,19 @@ tabMain:Build({
 
     {Type = "Section", Title = "Ego Physics"},
     {Type = "Info", Height = 76, Text = "Own 3D physics: each frame covers the share of the <b>remaining</b> distance the curve asks for. Uses <b>Pull Duration</b>; ignores Deceleration, Smooth, Flow, Blend and Natural Pull."},
-    desc(pick("Physics Curve", "physCurve", {"Far Fast", "Constant", "Soft", "Near Fast"}),
-        "Far Fast = fast start, soft arrival. Constant = same speed. Soft = eases in and out. Near Fast = slow start, hits fast."),
+    desc(pick("Physics Curve", "physCurve", {"Far Fast", "Constant", "Soft", "Near Fast", "Expo", "Sine"}),
+        "Far Fast = fast start, soft arrival. Constant = same speed. Soft / Sine = ease in and out. Near Fast = slow start, hits fast. Expo = explosive start."),
+    desc(sld("Arc Height", "physArc", 0, 10, 0.5, studs), "Jumps in an arc this high on the way. 0 = straight line."),
     desc(sld("Physics Max Speed", "physMaxSpeed", 20, 400, 5, function(v) return string.format("%d studs/s", math.floor(v + 0.5)) end),
         "Speed limit. If the curve needs more, the pull takes longer instead of being clipped."),
     desc(tog("Physics Report", "physReport"), "After each pull: average and maximum error between the command and your real position, and the final distance."),
+    desc(pick("Stick Mode", "physStick", {"Off", "Timed", "Always"}),
+        "What happens on arrival. Off = the pull ends. Timed = stay with the enemy for Stick Time. Always = until you jump, dash, cancel or get past Break Distance."),
+    desc(sld("Stick At", "physStickAt", 0.1, 5, 0.1, studs), "Distance to the goal where sticking starts."),
+    desc(sld("Enemy Velocity", "physEnemyPct", 1, 100, 1, pct), "How much of the enemy's velocity is added to yours while stuck."),
+    desc(sld("Stick Correction", "physCorrect", 0, 100, 5, pct), "Pull back toward the goal while stuck. 0% = only velocity is added."),
+    desc(sld("Stick Time", "physStickTime", 0.1, 10, 0.1, secs), "Timed mode only."),
+    desc(sld("Break Distance", "physBreak", 2, 30, 1, studs), "Sticking ends if the enemy gets this far."),
 
     {Type = "Section", Title = "Pull Force"},
     {Type = "Info", Height = 76, Text = "A <b>LinearVelocity</b> on X, Y and Z: it never lets go of your height. Uses <b>Pull Speed</b> and <b>Max Force</b>."},
@@ -4545,7 +4584,7 @@ do
         "deceleration", "smooth", "smoothAmount", "flow", "natural", "naturalAmount", "magnetBlend", "magnetSmooth",
         "inertia", "inertiaAmount", "inertiaTime", "maxForceType", "maxForceMult", "instantStop",
         "detectMode", "raycastInterval",
-        "strCurve", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strSpeedMode", "strVel", "strFar", "strNear", "pfGain", "physCurve", "physMaxSpeed",
+        "strCurve", "strDistIntensity", "strMinSpeed", "strMaxSpeed", "strSpeedMode", "strVel", "strFar", "strNear", "pfGain", "physCurve", "physMaxSpeed", "physArc", "physStick", "physStickAt", "physStickTime", "physEnemyPct", "physCorrect", "physBreak",
     }
     -- de fabrica; si guardas uno (mantener pulsado el chip) se usa tu version
     local FACTORY = {
